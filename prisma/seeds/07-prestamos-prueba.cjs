@@ -9,7 +9,13 @@ async function main() {
   const socios = await prisma.user.findMany({
     where: { internalRole: 'member' },
     select: { id: true, fullName: true },
+    orderBy: { email: 'asc' },
   });
+  if (socios.length === 0) {
+    console.log('  ↷ Sin socios demo; se omite 07-prestamos-prueba');
+    await prisma.$disconnect();
+    return;
+  }
   const tipoOrd = await prisma.loanType.findFirst({
   where: { name: { contains: 'Ordinario' } },  // ← name, no nombre
 });
@@ -25,11 +31,10 @@ const tasa = await prisma.exchangeRate.findFirst({
   where: { currencyPair: 'USD/VES' },
   orderBy: { effectiveDate: 'desc' },
 });
-const rate = tasa?.rate || 36.50;  // fallback
+const exchangeRate = Number(tasa?.rate || 36.50);  // fallback
 
   const prestamos = [
     {
-      memberId: socios[0].id,
       loanTypeId: tipoOrd.id,
       principalVes: 5000000,
       interestRate: 12.00,
@@ -39,7 +44,6 @@ const rate = tasa?.rate || 36.50;  // fallback
       disbursedAt: new Date('2024-01-15'),
     },
     {
-      memberId: socios[1].id,
       loanTypeId: tipoOrd.id,
       principalVes: 3000000,
       interestRate: 12.00,
@@ -49,7 +53,6 @@ const rate = tasa?.rate || 36.50;  // fallback
       disbursedAt: new Date('2024-03-01'),
     },
     {
-      memberId: socios[2].id,
       loanTypeId: tipoHip.id,
       principalVes: 50000000,
       interestRate: 10.00,
@@ -59,7 +62,6 @@ const rate = tasa?.rate || 36.50;  // fallback
       disbursedAt: new Date('2023-06-01'),
     },
     {
-      memberId: socios[3].id,
       loanTypeId: tipoOrd.id,
       principalVes: 2000000,
       interestRate: 12.00,
@@ -69,7 +71,6 @@ const rate = tasa?.rate || 36.50;  // fallback
       disbursedAt: new Date('2023-09-01'),
     },
     {
-      memberId: socios[4].id,
       loanTypeId: tipoOrd.id,
       principalVes: 1500000,
       interestRate: 12.00,
@@ -78,7 +79,7 @@ const rate = tasa?.rate || 36.50;  // fallback
       status: 'ACTIVE',
       disbursedAt: new Date('2024-05-15'),
     },
-  ];
+  ].slice(0, socios.length).map((p, i) => ({ ...p, memberId: socios[i].id }));
 
   for (const p of prestamos) {
     // Idempotente: no duplicar el préstamo demo del mismo socio/tipo/monto.
@@ -108,9 +109,9 @@ const rate = tasa?.rate || 36.50;  // fallback
           loanId: loan.id,
           installmentNumber: i,
           dueDate,
-          principalDueUsd: Math.round((principal / rate) * 10000) / 10000,
-          interestDueUsd: Math.round((interest / rate) * 10000) / 10000,
-          totalDueUsd: Math.round((payment / rate) * 10000) / 10000,
+          principalDueUsd: Math.round((principal / exchangeRate) * 10000) / 10000,
+          interestDueUsd: Math.round((interest / exchangeRate) * 10000) / 10000,
+          totalDueUsd: Math.round((payment / exchangeRate) * 10000) / 10000,
           status: i <= (p.status === 'PAID' ? p.termCount : 0) ? 'PAID' : 'PENDING',
         },
       });
