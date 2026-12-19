@@ -95,12 +95,13 @@ const navSections: NavSection[] = [
     items: [
       { name: 'Socios', href: '/internal/socios', icon: UsersIcon },
       { name: 'Saldos y Haberes', href: '/internal/balances', icon: PiggyBankIcon },
+      { name: 'Nómina de Aportes', href: '/internal/nomina', icon: PiggyBankIcon },
     ],
   },
   {
     title: 'CRÉDITOS Y PRÉSTAMOS',
     items: [
-      { name: 'Cartera de Préstamos', href: '/internal/loans', icon: LoansIcon },
+      { name: 'Préstamos', href: '/internal/loans', icon: LoansIcon },
     ],
   },
   {

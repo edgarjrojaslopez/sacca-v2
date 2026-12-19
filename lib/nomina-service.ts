@@ -4,6 +4,7 @@
 import crypto from 'crypto';
 import prisma from './prisma';
 import {
+  buildLoanPayments,
   buildMovements,
   normalizePeriod,
   parsePayrollCsv,
@@ -13,6 +14,12 @@ import {
 } from './nomina';
 import { checkDuplicateReference, canReverseAporte } from './socios';
 import { MEMBER_ROLE, ensureAccount, refreshAccountSummary, auditTx } from './socios-service';
+import {
+  applyLoanPaymentTx,
+  LoanError,
+  oldestActiveLoanWithBalance,
+  reverseLoanPaymentTx,
+} from './prestamos-service';
 
 export interface PayrollInput {
   content: string;
@@ -51,7 +58,23 @@ async function loadPreview(input: PayrollInput) {
     where: { internalRole: MEMBER_ROLE },
     select: { id: true, nationalId: true, fullName: true, status: true, employeeCode: true },
   });
-  const preview = validatePreview(parsed, socios, input.declaredTotal);
+  // Fase 3: préstamo activo más antiguo con saldo por socio (para abonos).
+  const activeLoanBySocioId = new Map<string, { loanId: string; outstandingTotalVes: string }>();
+  const needsLoanCheck = parsed.rows.some(
+    (r) => r.loanPayment != null && Number(r.loanPayment) > 0,
+  );
+  if (needsLoanCheck) {
+    for (const socio of socios) {
+      const active = await oldestActiveLoanWithBalance(prisma, socio.id);
+      if (active) {
+        activeLoanBySocioId.set(socio.id, {
+          loanId: active.loan.id,
+          outstandingTotalVes: active.outstanding.totalVes.toFixed(2),
+        });
+      }
+    }
+  }
+  const preview = validatePreview(parsed, socios, input.declaredTotal, activeLoanBySocioId);
   const hash = fileHash(input.content);
   const existingBatch = await prisma.payrollBatch.findUnique({
     where: { period_fileHash: { period, fileHash: hash } },
@@ -83,6 +106,9 @@ export function serializePreview(
       member: r.member,
       employer: r.employer,
       voluntary: r.voluntary,
+      loanPayment: r.loanPayment,
+      loanId: r.loanId,
+      loanOutstandingVes: r.loanOutstandingVes,
       errors: r.errors,
     })),
   };
@@ -114,7 +140,10 @@ export async function confirmPayroll(
     });
   }
   const movements = buildMovements(period, preview.rows);
-  if (movements.length === 0) throw new PayrollError('El lote no tiene movimientos', 422);
+  const loanPayments = buildLoanPayments(period, preview.rows);
+  if (movements.length === 0 && loanPayments.length === 0) {
+    throw new PayrollError('El lote no tiene movimientos', 422);
+  }
 
   try {
     const batch = await prisma.$transaction(async (tx) => {
@@ -128,10 +157,11 @@ export async function confirmPayroll(
           totalMemberVes: preview.totals.member.toFixed(4),
           totalEmployerVes: preview.totals.employer.toFixed(4),
           totalVoluntaryVes: preview.totals.voluntary.toFixed(4),
+          totalLoanPaymentVes: preview.totals.loanPayment.toFixed(4),
           totalGrandVes: preview.totals.grand.toFixed(4),
           declaredTotalVes: preview.declaredTotal,
           rowCount: preview.rows.length,
-          movementCount: movements.length,
+          movementCount: movements.length + loanPayments.length,
           status: 'CONFIRMED',
           uploadedById: actor.id,
           confirmedById: actor.id,
@@ -175,6 +205,25 @@ export async function confirmPayroll(
       for (const accountId of touchedAccounts) {
         await refreshAccountSummary(tx, accountId);
       }
+      // Fase 3: abonos a préstamo dentro de la misma transacción del lote.
+      for (const loanPayment of loanPayments) {
+        try {
+          await applyLoanPaymentTx(tx, {
+            loanId: loanPayment.loanId,
+            amountVes: loanPayment.amountVes,
+            referenceCode: loanPayment.referenceCode,
+            paymentDate: accreditationDate,
+            source: 'PAYROLL',
+            payrollBatchId: created.id,
+            actor,
+          });
+        } catch (error) {
+          if (error instanceof LoanError) {
+            throw new PayrollError(error.message, error.status);
+          }
+          throw error;
+        }
+      }
       await auditTx(tx, {
         userId: actor.id,
         action: 'PAYROLL_BATCH_CONFIRMED',
@@ -186,7 +235,8 @@ export async function confirmPayroll(
           employerReference: input.employerReference ?? null,
           totals: serializeTotals(preview.totals),
           rowCount: preview.rows.length,
-          movementCount: movements.length,
+          movementCount: movements.length + loanPayments.length,
+          loanPaymentCount: loanPayments.length,
         },
       });
       return created;
@@ -211,6 +261,7 @@ export function serializeBatch(batch: {
   totalMemberVes: { toString(): string };
   totalEmployerVes: { toString(): string };
   totalVoluntaryVes: { toString(): string };
+  totalLoanPaymentVes?: { toString(): string } | null;
   totalGrandVes: { toString(): string };
   declaredTotalVes: { toString(): string } | null;
   rowCount: number;
@@ -235,6 +286,7 @@ export function serializeBatch(batch: {
       member: batch.totalMemberVes.toString(),
       employer: batch.totalEmployerVes.toString(),
       voluntary: batch.totalVoluntaryVes.toString(),
+      loanPayment: batch.totalLoanPaymentVes?.toString() ?? '0',
       grand: batch.totalGrandVes.toString(),
     },
     declaredTotal: batch.declaredTotalVes?.toString() ?? null,
@@ -270,8 +322,14 @@ export async function reversePayrollBatch(
     where: { payrollBatchId: batchId, isReversal: false },
     include: { reversedBy: { select: { id: true } } },
   });
-  if (entries.length === 0) throw new PayrollError('El lote no tiene movimientos', 422);
-  if (entries.some((e) => e.reversedBy)) {
+  const loanPayments = await prisma.loanPayment.findMany({
+    where: { payrollBatchId: batchId, isReversal: false },
+    include: { reversedBy: { select: { id: true } } },
+  });
+  if (entries.length === 0 && loanPayments.length === 0) {
+    throw new PayrollError('El lote no tiene movimientos', 422);
+  }
+  if (entries.some((e) => e.reversedBy) || loanPayments.some((pay) => pay.reversedBy)) {
     throw new PayrollError('Algún movimiento del lote ya fue reversado individualmente', 409);
   }
 
@@ -298,6 +356,12 @@ export async function reversePayrollBatch(
     for (const accountId of touchedAccounts) {
       await refreshAccountSummary(tx, accountId);
     }
+    // Fase 3: reversar también los abonos a préstamo del lote.
+    for (const loanPayment of loanPayments) {
+      await reverseLoanPaymentTx(tx, loanPayment.id, reason, actor, {
+        segregationOverride: decision.segregationOverride,
+      });
+    }
     const result = await tx.payrollBatch.update({
       where: { id: batch.id },
       data: {
@@ -315,7 +379,8 @@ export async function reversePayrollBatch(
       newValues: {
         period: batch.period,
         reason,
-        movementCount: entries.length,
+        movementCount: entries.length + loanPayments.length,
+        loanPaymentCount: loanPayments.length,
         segregationOverride: decision.segregationOverride,
       },
     });

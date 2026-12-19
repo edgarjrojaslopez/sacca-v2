@@ -2,7 +2,8 @@
 // Formato aceptado (documentado en README-FASE2):
 // - Separador coma, punto y coma o tabulador (se detecta en el encabezado).
 // - Montos: 1000.50 / 1000,50 / 1.000,50 / 1,000.50 / 1.000 (miles) / 1000
-// - Columnas: cedula, aporte_socio, aporte_patronal, aporte_voluntario (opcional)
+// - Columnas: cedula, aporte_socio, aporte_patronal, aporte_voluntario (opcional),
+//   abono_prestamo (opcional, Fase 3: abono al préstamo activo más antiguo)
 import Decimal from 'decimal.js';
 import { dec, roundMoney } from './money';
 import { AporteType } from './socios';
@@ -14,6 +15,7 @@ export interface PayrollRow {
   member: string | null;
   employer: string | null;
   voluntary: string | null;
+  loanPayment: string | null;
   errors: string[];
 }
 
@@ -32,6 +34,8 @@ export interface SocioLike {
 }
 
 export interface PreviewRow extends PayrollRow {
+  loanId: string | null;
+  loanOutstandingVes: string | null;
   socioId: string | null;
   socioName: string | null;
   socioStatus: string | null;
@@ -42,6 +46,7 @@ export interface PayrollTotals {
   member: Decimal;
   employer: Decimal;
   voluntary: Decimal;
+  loanPayment: Decimal;
   grand: Decimal;
 }
 
@@ -121,6 +126,7 @@ export function parsePayrollCsv(content: string): PayrollParseResult {
     member: headers.findIndex((h) => ['aporte_socio', 'socio', 'member_contribution'].includes(h)),
     employer: headers.findIndex((h) => ['aporte_patronal', 'patronal', 'employer_contribution'].includes(h)),
     voluntary: headers.findIndex((h) => ['aporte_voluntario', 'voluntario', 'voluntary_deposit'].includes(h)),
+    loanPayment: headers.findIndex((h) => ['abono_prestamo', 'abono', 'loan_payment'].includes(h)),
   };
   const fileErrors: string[] = [];
   if (idx.cedula < 0) fileErrors.push('Falta la columna cedula');
@@ -160,11 +166,12 @@ export function parsePayrollCsv(content: string): PayrollParseResult {
     const member = parseField(idx.member, 'Aporte socio', false);
     const employer = parseField(idx.employer, 'Aporte patronal', false);
     const voluntary = parseField(idx.voluntary, 'Aporte voluntario', true);
-    if (member !== null && employer !== null && voluntary !== null) {
-      const rowTotal = dec(member).plus(employer).plus(voluntary);
+    const loanPayment = parseField(idx.loanPayment, 'Abono a préstamo', true);
+    if (member !== null && employer !== null && voluntary !== null && loanPayment !== null) {
+      const rowTotal = dec(member).plus(employer).plus(voluntary).plus(loanPayment);
       if (rowTotal.lessThanOrEqualTo(0)) errors.push('La fila no tiene ningún monto mayor que cero');
     }
-    rows.push({ line: i + 1, cedulaRaw, cedula, member, employer, voluntary, errors });
+    rows.push({ line: i + 1, cedulaRaw, cedula, member, employer, voluntary, loanPayment, errors });
   }
   return { rows, fileErrors, delimiter };
 }
@@ -173,16 +180,20 @@ export function payrollTotals(rows: readonly PayrollRow[]): PayrollTotals {
   let member = new Decimal(0);
   let employer = new Decimal(0);
   let voluntary = new Decimal(0);
+  let loanPayment = new Decimal(0);
   for (const row of rows) {
     if (row.member !== null && dec(row.member).greaterThan(0)) member = member.plus(row.member);
     if (row.employer !== null && dec(row.employer).greaterThan(0)) employer = employer.plus(row.employer);
     if (row.voluntary !== null && dec(row.voluntary).greaterThan(0)) voluntary = voluntary.plus(row.voluntary);
+    if (row.loanPayment != null && dec(row.loanPayment).greaterThan(0)) loanPayment = loanPayment.plus(row.loanPayment);
   }
   return {
     member: roundMoney(member),
     employer: roundMoney(employer),
     voluntary: roundMoney(voluntary),
-    grand: roundMoney(member.plus(employer).plus(voluntary)),
+    loanPayment: roundMoney(loanPayment),
+    // Total del lote = aportes + abonos (total descontado por nómina).
+    grand: roundMoney(member.plus(employer).plus(voluntary).plus(loanPayment)),
   };
 }
 
@@ -191,6 +202,7 @@ export function serializeTotals(t: PayrollTotals) {
     member: t.member.toFixed(4),
     employer: t.employer.toFixed(4),
     voluntary: t.voluntary.toFixed(4),
+    loanPayment: t.loanPayment.toFixed(4),
     grand: t.grand.toFixed(4),
   };
 }
@@ -205,10 +217,16 @@ export interface PreviewResult {
 }
 
 /** Valida filas contra socios conocidos. No escribe nada. */
+export interface ActiveLoanLike {
+  loanId: string;
+  outstandingTotalVes: string;
+}
+
 export function validatePreview(
   parsed: PayrollParseResult,
   socios: readonly SocioLike[],
   declaredTotalRaw?: string | null,
+  activeLoanBySocioId?: ReadonlyMap<string, ActiveLoanLike>,
 ): PreviewResult {
   const byCedula = new Map<string, SocioLike>();
   for (const socio of socios) {
@@ -224,8 +242,25 @@ export function validatePreview(
     if (socio && socio.status !== 'ACTIVE') {
       errors.push(`Socio no activo (estado ${socio.status}); no se le acreditan aportes`);
     }
+    let loanId: string | null = null;
+    let loanOutstandingVes: string | null = null;
+    if (row.loanPayment != null && dec(row.loanPayment).greaterThan(0) && socio) {
+      const activeLoan = activeLoanBySocioId?.get(socio.id);
+      if (!activeLoan) {
+        errors.push('Abono a préstamo sin préstamo activo con saldo para este socio');
+      } else if (dec(row.loanPayment).greaterThan(dec(activeLoan.outstandingTotalVes))) {
+        errors.push(
+          `El abono a préstamo (${dec(row.loanPayment).toFixed(2)}) supera el saldo deudor (${dec(activeLoan.outstandingTotalVes).toFixed(2)}); corrige el archivo`,
+        );
+      } else {
+        loanId = activeLoan.loanId;
+        loanOutstandingVes = activeLoan.outstandingTotalVes;
+      }
+    }
     return {
       ...row,
+      loanId,
+      loanOutstandingVes,
       errors,
       socioId: socio?.id ?? null,
       socioName: socio?.fullName ?? null,
@@ -304,4 +339,30 @@ export function buildMovements(period: string, rows: readonly PreviewRow[]): Pay
     }
   }
   return movements;
+}
+
+export interface PayrollLoanPayment {
+  socioId: string;
+  cedula: string;
+  loanId: string;
+  amountVes: string;
+  referenceCode: string;
+}
+
+/** Abonos a préstamo a aplicar: referencia determinística por período/cédula. */
+export function buildLoanPayments(period: string, rows: readonly PreviewRow[]): PayrollLoanPayment[] {
+  const payments: PayrollLoanPayment[] = [];
+  for (const row of rows) {
+    if (!row.socioId || !row.cedula || !row.loanId) continue;
+    if (row.loanPayment !== null && dec(row.loanPayment).greaterThan(0)) {
+      payments.push({
+        socioId: row.socioId,
+        cedula: row.cedula,
+        loanId: row.loanId,
+        amountVes: dec(row.loanPayment).toFixed(4),
+        referenceCode: `NOM-${period}-${row.cedula.replace('-', '')}-ABONO`,
+      });
+    }
+  }
+  return payments;
 }

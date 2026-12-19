@@ -32,10 +32,12 @@ enum LoanStatus {
   ACTIVE
   PAID
   DEFAULTED
+  CANCELLED
 }
 
 enum InstallmentStatus {
   PENDING
+  PARTIAL
   PAID
   OVERDUE
 }
@@ -62,6 +64,14 @@ model User {
   updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at")
   savingsAccount SavingsAccount?
   ledgerCreated  SavingsLedger[] @relation("LedgerCreatedBy")
+  payrollUploaded  PayrollBatch[] @relation("PayrollUploadedBy")
+  payrollConfirmed PayrollBatch[] @relation("PayrollConfirmedBy")
+  payrollReversed  PayrollBatch[] @relation("PayrollReversedBy")
+  loans            Loan[] @relation("LoanMember")
+  loansRequested   Loan[] @relation("LoanRequestedBy")
+  loansApproved    Loan[] @relation("LoanApprovedBy")
+  loansDisbursed   Loan[] @relation("LoanDisbursedBy")
+  loanPaymentsCreated LoanPayment[] @relation("LoanPaymentCreatedBy")
 }
 
 model ExchangeRate {
@@ -103,13 +113,54 @@ model SavingsLedger {
   isReversal        Boolean  @default(false) @map("is_reversal")
   reversalOfId      String?  @unique @map("reversal_of_id")
   reversalReason    String?  @map("reversal_reason")
+  // Fase 2: lote de nómina que originó el movimiento (null = manual)
+  payrollBatchId    String?  @map("payroll_batch_id")
   account           SavingsAccount @relation(fields: [accountId], references: [id], onDelete: Restrict)
   createdBy         User?    @relation("LedgerCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   reversalOf        SavingsLedger? @relation("LedgerReversal", fields: [reversalOfId], references: [id], onDelete: Restrict)
   reversedBy        SavingsLedger? @relation("LedgerReversal")
+  payrollBatch      PayrollBatch? @relation(fields: [payrollBatchId], references: [id], onDelete: Restrict)
 
   @@unique([accountId, referenceCode], map: "uk_ledger_account_reference")
   @@index([accountId, transactionDate], map: "idx_ledger_account_date")
+  @@index([payrollBatchId], map: "idx_ledger_payroll_batch")
+}
+
+// Fase 2: lote de nómina de aportes confirmado (la vista previa es efímera;
+// solo se registra el lote al confirmar, con revalidación completa).
+model PayrollBatch {
+  id                String    @id @default(cuid())
+  period            String
+  accreditationDate DateTime  @map("accreditation_date")
+  employerReference String?   @map("employer_reference")
+  fileName          String?   @map("file_name")
+  fileHash          String    @map("file_hash")
+  totalMemberVes    Decimal   @default(0) @db.Decimal(18, 4) @map("total_member_ves")
+  totalEmployerVes  Decimal   @default(0) @db.Decimal(18, 4) @map("total_employer_ves")
+  totalVoluntaryVes Decimal   @default(0) @db.Decimal(18, 4) @map("total_voluntary_ves")
+  totalLoanPaymentVes Decimal @default(0) @db.Decimal(18, 4) @map("total_loan_payment_ves")
+  totalGrandVes     Decimal   @default(0) @db.Decimal(18, 4) @map("total_grand_ves")
+  declaredTotalVes  Decimal?  @db.Decimal(18, 4) @map("declared_total_ves")
+  rowCount          Int       @default(0) @map("row_count")
+  movementCount     Int       @default(0) @map("movement_count")
+  status            String    @default("CONFIRMED")
+  uploadedById      String?   @map("uploaded_by_id")
+  confirmedById     String?   @map("confirmed_by_id")
+  reversedById      String?   @map("reversed_by_id")
+  reversalReason    String?   @map("reversal_reason")
+  confirmedAt       DateTime  @default(now()) @map("confirmed_at")
+  reversedAt        DateTime? @map("reversed_at")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @default(now()) @updatedAt @map("updated_at")
+  uploadedBy        User?     @relation("PayrollUploadedBy", fields: [uploadedById], references: [id], onDelete: SetNull)
+  confirmedBy       User?     @relation("PayrollConfirmedBy", fields: [confirmedById], references: [id], onDelete: SetNull)
+  reversedBy        User?     @relation("PayrollReversedBy", fields: [reversedById], references: [id], onDelete: SetNull)
+  entries           SavingsLedger[]
+  loanPayments      LoanPayment[]
+
+  @@unique([period, fileHash], map: "uk_payroll_period_hash")
+  @@index([period], map: "idx_payroll_period")
+  @@map("payroll_batches")
 }
 
 model LoanType {
@@ -120,6 +171,7 @@ model LoanType {
   maxHaberesPercentage Decimal @default(0) @db.Decimal(5, 2)
   isIndexedToUsd       Boolean @default(false)
   requiresGuarantors  Boolean @default(false)
+  loans               Loan[]
 }
 
 model Loan {
@@ -135,6 +187,34 @@ model Loan {
   status        LoanStatus @default(PENDING)
   approvedBy    String?
   disbursedAt   DateTime? @map("disbursed_at")
+  // Fase 3: solicitud / aprobación / desembolso / saldos resumen.
+  // El saldo deudor real se deriva de las cuotas; estos campos son resumen
+  // recalculado en la misma transacción de cada pago/reverso.
+  referenceCode  String?  @unique @map("reference_code")
+  purpose        String?
+  requestedById  String?  @map("requested_by_id")
+  requestedAt    DateTime? @map("requested_at")
+  approvedAt     DateTime? @map("approved_at")
+  rejectedById   String?  @map("rejected_by_id")
+  rejectionReason String? @map("rejection_reason")
+  disbursedById  String?  @map("disbursed_by_id")
+  disbursementReference String? @unique @map("disbursement_reference")
+  seniorityExceptionReason String? @map("seniority_exception_reason")
+  paymentVes     Decimal? @db.Decimal(18, 4) @map("payment_ves")
+  outstandingPrincipalVes Decimal @default(0) @db.Decimal(18, 4) @map("outstanding_principal_ves")
+  outstandingTotalVes Decimal @default(0) @db.Decimal(18, 4) @map("outstanding_total_ves")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at")
+  member         User     @relation("LoanMember", fields: [memberId], references: [id], onDelete: Restrict)
+  loanType       LoanType @relation(fields: [loanTypeId], references: [id], onDelete: Restrict)
+  requestedBy    User?    @relation("LoanRequestedBy", fields: [requestedById], references: [id], onDelete: SetNull)
+  approvedByUser User?    @relation("LoanApprovedBy", fields: [approvedBy], references: [id], onDelete: SetNull)
+  disbursedBy    User?    @relation("LoanDisbursedBy", fields: [disbursedById], references: [id], onDelete: SetNull)
+  installments   LoanInstallment[]
+  payments       LoanPayment[]
+
+  @@index([memberId, status], map: "idx_loan_member_status")
+  @@index([status], map: "idx_loan_status")
 }
 
 model LoanInstallment {
@@ -148,6 +228,47 @@ model LoanInstallment {
   paidAmountVes Decimal? @default(0) @db.Decimal(18, 4)
   paidRate     Decimal? @default(0) @db.Decimal(18, 6)
   status       InstallmentStatus @default(PENDING)
+  // Fase 3: tabla de amortización en VES (los campos USD quedan como
+  // referencia histórica/demo; el saldo deudor se deriva de estos).
+  principalDueVes Decimal? @db.Decimal(18, 4) @map("principal_due_ves")
+  interestDueVes  Decimal? @db.Decimal(18, 4) @map("interest_due_ves")
+  totalDueVes     Decimal? @db.Decimal(18, 4) @map("total_due_ves")
+  paidPrincipalVes Decimal @default(0) @db.Decimal(18, 4) @map("paid_principal_ves")
+  paidInterestVes  Decimal @default(0) @db.Decimal(18, 4) @map("paid_interest_ves")
+  paidAt         DateTime? @map("paid_at")
+  loan           Loan @relation(fields: [loanId], references: [id], onDelete: Restrict)
+
+  @@unique([loanId, installmentNumber], map: "uk_installment_loan_number")
+  @@index([loanId, dueDate], map: "idx_installment_loan_due")
+}
+
+// Fase 3: pago/abono de préstamo. Inmutable: un error se corrige con un
+// reverso enlazado que deshace exactamente las asignaciones guardadas.
+model LoanPayment {
+  id            String   @id @default(cuid())
+  loanId        String   @map("loan_id")
+  amountVes     Decimal  @db.Decimal(18, 4) @map("amount_ves")
+  principalVes  Decimal  @default(0) @db.Decimal(18, 4) @map("principal_ves")
+  interestVes   Decimal  @default(0) @db.Decimal(18, 4) @map("interest_ves")
+  referenceCode String   @unique @map("reference_code")
+  paymentDate   DateTime @map("payment_date")
+  source        String   @default("MANUAL")
+  payrollBatchId String? @map("payroll_batch_id")
+  allocations   Json?
+  createdById   String?  @map("created_by_id")
+  isReversal    Boolean  @default(false) @map("is_reversal")
+  reversalOfId  String?  @unique @map("reversal_of_id")
+  reversalReason String? @map("reversal_reason")
+  createdAt     DateTime @default(now()) @map("created_at")
+  loan          Loan     @relation(fields: [loanId], references: [id], onDelete: Restrict)
+  payrollBatch  PayrollBatch? @relation(fields: [payrollBatchId], references: [id], onDelete: Restrict)
+  createdBy     User?    @relation("LoanPaymentCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  reversalOf    LoanPayment? @relation("LoanPaymentReversal", fields: [reversalOfId], references: [id], onDelete: Restrict)
+  reversedBy    LoanPayment? @relation("LoanPaymentReversal")
+
+  @@index([loanId, paymentDate], map: "idx_loan_payment_loan_date")
+  @@index([payrollBatchId], map: "idx_loan_payment_payroll_batch")
+  @@map("loan_payments")
 }
 
 model AuditLog {
@@ -417,6 +538,8 @@ model ConfiguracionSistema {
   porcentajeMaxPrestamo Decimal  @db.Decimal(5, 2) @default(80) @map("porcentaje_max_prestamo") // % de haberes disponibles
   plazoMesesMinimo      Int      @default(6) @map("plazo_meses_minimo") // meses de antigüedad para préstamo
   tasaInteresDefault    Decimal  @db.Decimal(5, 2) @default(12) @map("tasa_interes_default") // tasa anual default %
+  capacidadDescuentoPorcentaje Decimal @db.Decimal(5, 2) @default(40) @map("capacidad_descuento_porcentaje") // Fase 3: % del salario
+  aporteObligatorioPorcentaje Decimal @db.Decimal(5, 2) @default(10) @map("aporte_obligatorio_porcentaje") // Fase 3: % del salario
   monedaBase            String   @default("VES")
   requiereGarantia      Boolean  @default(true)
   activo                Boolean  @default(true)

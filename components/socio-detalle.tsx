@@ -31,6 +31,23 @@ interface Detalle {
   };
   haberes: Record<string, string>;
   movimientos: Movimiento[];
+  prestamos?: {
+    activeCount: number;
+    outstandingPrincipalVes: string;
+    outstandingTotalVes: string;
+    loans: Array<{
+      id: string;
+      loanTypeName: string | null;
+      principalVes: string;
+      paymentVes: string | null;
+      outstandingTotalVes: string;
+      status: string;
+      installmentsPaid: number;
+      installmentsTotal: number;
+      installmentsOverdue: number;
+      maxDaysOverdue: number;
+    }>;
+  };
 }
 
 const TYPE_LABEL: Record<string, string> = {
@@ -40,6 +57,8 @@ const TYPE_LABEL: Record<string, string> = {
   DIVIDEND_CREDIT: 'Dividendos',
   PARTIAL_WITHDRAWAL: 'Retiro parcial',
   TOTAL_WITHDRAWAL: 'Retiro total',
+  LOAN_GUARANTEE_LOCK: 'Garantía préstamo (bloqueo)',
+  LOAN_GUARANTEE_RELEASE: 'Garantía préstamo (liberación)',
 };
 
 function money(value: string): string {
@@ -131,13 +150,14 @@ export function SocioDetalle({ socioId }: { socioId: string }) {
   if (!data) {
     return <p className="text-sm text-slate-500">{error || 'Cargando ficha del socio...'}</p>;
   }
-  const { socio, haberes, movimientos } = data;
+  const { socio, haberes, movimientos, prestamos } = data;
 
   const cards: Array<[string, string]> = [
     ['Aporte del socio', haberes.memberContributionVes],
     ['Aporte patronal', haberes.employerContributionVes],
     ['Aporte voluntario', haberes.voluntarySavingsVes],
     ['Haberes totales', haberes.totalVes],
+    ['Bloqueado por préstamos', haberes.blockedAmountVes ?? '0'],
     ['Disponible (80%)', haberes.availableVes],
   ];
 
@@ -178,7 +198,7 @@ export function SocioDetalle({ socioId }: { socioId: string }) {
         </p>
       )}
 
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-6">
         {cards.map(([label, value]) => (
           <div key={label} className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
             <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p>
@@ -188,6 +208,69 @@ export function SocioDetalle({ socioId }: { socioId: string }) {
           </div>
         ))}
       </div>
+
+      <section className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-base font-bold text-slate-900">
+            Préstamos ({prestamos?.activeCount ?? 0} activo(s) · saldo deudor Bs.{' '}
+            {money(prestamos?.outstandingTotalVes ?? '0')})
+          </h2>
+          <Link
+            href="/internal/loans/nuevo"
+            className="rounded-md bg-blue-900 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-800"
+          >
+            Nueva solicitud
+          </Link>
+        </div>
+        {!prestamos || prestamos.loans.length === 0 ? (
+          <p className="mt-2 text-sm text-slate-500">Este socio no tiene préstamos.</p>
+        ) : (
+          <div className="mt-3 overflow-x-auto">
+            <table className="min-w-full text-sm">
+              <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+                <tr>
+                  <th className="px-3 py-2">Tipo</th>
+                  <th className="px-3 py-2 text-right">Monto</th>
+                  <th className="px-3 py-2 text-right">Cuota</th>
+                  <th className="px-3 py-2 text-right">Saldo deudor</th>
+                  <th className="px-3 py-2">Cuotas</th>
+                  <th className="px-3 py-2">Estado</th>
+                  <th className="px-3 py-2" />
+                </tr>
+              </thead>
+              <tbody>
+                {prestamos.loans.map((loan) => (
+                  <tr key={loan.id} className="border-t border-slate-100">
+                    <td className="px-3 py-2">{loan.loanTypeName ?? '—'}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{money(loan.principalVes)}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">
+                      {loan.paymentVes ? money(loan.paymentVes) : '—'}
+                    </td>
+                    <td className="px-3 py-2 text-right tabular-nums">
+                      {money(loan.outstandingTotalVes)}
+                    </td>
+                    <td className="px-3 py-2">
+                      {loan.installmentsPaid}/{loan.installmentsTotal}
+                      {loan.installmentsOverdue > 0
+                        ? ` · ${loan.installmentsOverdue} vencida(s), ${loan.maxDaysOverdue} días mora`
+                        : ''}
+                    </td>
+                    <td className="px-3 py-2">{loan.status}</td>
+                    <td className="px-3 py-2 text-right">
+                      <Link
+                        href={`/internal/loans/${loan.id}`}
+                        className="font-semibold text-blue-900 hover:underline"
+                      >
+                        Ver
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <form

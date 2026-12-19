@@ -10,6 +10,7 @@ interface PreviewRow {
   member: string | null;
   employer: string | null;
   voluntary: string | null;
+  loanPayment: string | null;
   errors: string[];
 }
 interface Preview {
@@ -17,7 +18,7 @@ interface Preview {
   canConfirm: boolean;
   duplicateBatch: { id: string; status: string } | null;
   errors: string[];
-  totals: { member: string; employer: string; voluntary: string; grand: string };
+  totals: { member: string; employer: string; voluntary: string; loanPayment?: string; grand: string };
   declaredTotal: string | null;
   declaredDifference: string | null;
   rows: PreviewRow[];
@@ -27,7 +28,7 @@ interface Batch {
   period: string;
   accreditationDate: string;
   employerReference: string | null;
-  totals: { member: string; employer: string; voluntary: string; grand: string };
+  totals: { member: string; employer: string; voluntary: string; loanPayment?: string; grand: string };
   rowCount: number;
   movementCount: number;
   status: string;
@@ -144,7 +145,7 @@ export function NominaView() {
       <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm space-y-4">
         <h2 className="font-semibold text-slate-800">Cargar nómina de aportes (CSV)</h2>
         <p className="text-sm text-slate-500">
-          Columnas: cedula, aporte_socio, aporte_patronal, aporte_voluntario (opcional).
+          Columnas: cedula, aporte_socio, aporte_patronal, aporte_voluntario (opcional), abono_prestamo (opcional, abona al préstamo activo más antiguo).
           Acepta separador coma o punto y coma, y decimales con punto o coma.
           Primero se valida sin escribir; la confirmación acredita el lote completo.
         </p>
@@ -193,10 +194,11 @@ export function NominaView() {
             {preview.errors.map((e) => (
               <p key={e} className="rounded-md border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{e}</p>
             ))}
-            <div className="grid gap-3 sm:grid-cols-4 text-sm">
+            <div className="grid gap-3 sm:grid-cols-5 text-sm">
               <div className="rounded-md bg-slate-50 p-3">Aporte socio<br /><strong>Bs. {money(preview.totals.member)}</strong></div>
               <div className="rounded-md bg-slate-50 p-3">Aporte patronal<br /><strong>Bs. {money(preview.totals.employer)}</strong></div>
               <div className="rounded-md bg-slate-50 p-3">Voluntario<br /><strong>Bs. {money(preview.totals.voluntary)}</strong></div>
+              <div className="rounded-md bg-slate-50 p-3">Abono préstamo<br /><strong>Bs. {money(preview.totals.loanPayment ?? '0')}</strong></div>
               <div className="rounded-md bg-slate-50 p-3">Total del lote<br /><strong>Bs. {money(preview.totals.grand)}</strong></div>
             </div>
             <div className="overflow-x-auto rounded-lg border border-slate-200">
@@ -208,6 +210,7 @@ export function NominaView() {
                     <th className="px-3 py-2 text-right">Socio</th>
                     <th className="px-3 py-2 text-right">Patronal</th>
                     <th className="px-3 py-2 text-right">Voluntario</th>
+                    <th className="px-3 py-2 text-right">Abono préstamo</th>
                     <th className="px-3 py-2">Errores</th>
                   </tr>
                 </thead>
@@ -220,6 +223,7 @@ export function NominaView() {
                       <td className="px-3 py-2 text-right">{money(r.member)}</td>
                       <td className="px-3 py-2 text-right">{money(r.employer)}</td>
                       <td className="px-3 py-2 text-right">{money(r.voluntary)}</td>
+                      <td className="px-3 py-2 text-right">{money(r.loanPayment)}</td>
                       <td className="px-3 py-2 text-rose-700">{r.errors.join('; ')}</td>
                     </tr>
                   ))}

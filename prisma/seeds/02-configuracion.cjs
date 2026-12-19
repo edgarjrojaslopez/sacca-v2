@@ -19,6 +19,8 @@ async function main() {
       porcentajeMaxPrestamo: 80.00,
       plazoMesesMinimo: 6,
       tasaInteresDefault: 12.00,
+      capacidadDescuentoPorcentaje: 40.00,
+      aporteObligatorioPorcentaje: 10.00,
       monedaBase: 'VES',
       requiereGarantia: true,
       activo: true,
