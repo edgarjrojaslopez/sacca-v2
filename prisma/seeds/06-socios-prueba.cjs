@@ -1,126 +1,95 @@
+// Seed DEMO (opt-in SACCA_SEED_DEMO=1): socios con aportes de los 3 tipos.
+// Idempotente: upsert por email y por (cuenta, referencia) en el ledger.
+// El resumen SavingsAccount se recalcula desde el ledger, igual que la API.
 const { PrismaClient } = require('@prisma/client');
 
 const prisma = new PrismaClient();
 
+const SOCIOS = [
+  {
+    nationalId: 'V-12345678', employeeCode: 'EMP-001', fullName: 'Juan Pérez García',
+    email: 'juan.perez@empresa.com', phone: '+58-412-1111111',
+    employer: 'Empresa Demo C.A.', jobTitle: 'Analista',
+    hireDate: new Date('2020-01-15'), membershipDate: new Date('2020-02-01'),
+    monthlySalaryVes: '15000',
+    beneficiaries: [{ name: 'María Pérez', nationalId: 'V-87654321', relationship: 'Cónyuge', percentage: 100 }],
+    aportes: [['MEMBER_CONTRIBUTION', '5000'], ['EMPLOYER_CONTRIBUTION', '7500'], ['VOLUNTARY_DEPOSIT', '1000']],
+  },
+  {
+    nationalId: 'V-23456789', employeeCode: 'EMP-002', fullName: 'María González López',
+    email: 'maria.gonzalez@empresa.com', phone: '+58-414-2222222',
+    employer: 'Empresa Demo C.A.', jobTitle: 'Supervisora',
+    hireDate: new Date('2019-03-10'), membershipDate: new Date('2019-04-01'),
+    monthlySalaryVes: '18000', beneficiaries: [],
+    aportes: [['MEMBER_CONTRIBUTION', '6000'], ['EMPLOYER_CONTRIBUTION', '9000'], ['VOLUNTARY_DEPOSIT', '500']],
+  },
+  {
+    nationalId: 'V-34567890', employeeCode: 'EMP-003', fullName: 'Carlos Rodríguez Martínez',
+    email: 'carlos.rodriguez@empresa.com', phone: '+58-416-3333333',
+    employer: 'Empresa Demo C.A.', jobTitle: 'Técnico',
+    hireDate: new Date('2021-06-01'), membershipDate: new Date('2021-07-01'),
+    monthlySalaryVes: '12000', beneficiaries: [],
+    aportes: [['MEMBER_CONTRIBUTION', '4000'], ['EMPLOYER_CONTRIBUTION', '6000']],
+  },
+];
 
-async function main() {
-  console.log('📖 06-socios-prueba: Creando socios de prueba...');
+const REF = {
+  MEMBER_CONTRIBUTION: 'DEMO-APORTE-SOCIO',
+  EMPLOYER_CONTRIBUTION: 'DEMO-APORTE-PATRONAL',
+  VOLUNTARY_DEPOSIT: 'DEMO-APORTE-VOLUNTARIO',
+};
 
-  // Usuarios socios (internalRole = null o 'member')
-  const socios = [
-    {
-      nationalId: 'V-12345678',
-      employeeCode: 'EMP-001',
-      fullName: 'Juan Pérez García',
-      email: 'juan.perez@empresa.com',
-      passwordHash: null, // socio demo sin acceso interno
-      phone: '+58-412-1111111',
-      hireDate: new Date('2020-01-15'),
-      membershipDate: new Date('2020-02-01'),
-      monthlySalaryVes: 15000000,
-      internalRole: 'member',
+async function refreshSummary(accountId) {
+  const entries = await prisma.savingsLedger.findMany({ where: { accountId } });
+  const sum = (type) =>
+    entries
+      .filter((e) => e.transactionType === type)
+      .reduce((acc, e) => acc + Number(e.amountVes) * (e.isReversal ? -1 : 1), 0);
+  await prisma.savingsAccount.update({
+    where: { id: accountId },
+    data: {
+      memberContributionVes: sum('MEMBER_CONTRIBUTION').toFixed(4),
+      employerContributionVes: sum('EMPLOYER_CONTRIBUTION').toFixed(4),
+      voluntarySavingsVes: sum('VOLUNTARY_DEPOSIT').toFixed(4),
+      dividendsVes: sum('DIVIDEND_CREDIT').toFixed(4),
     },
-    {
-      nationalId: 'V-23456789',
-      employeeCode: 'EMP-002',
-      fullName: 'María González López',
-      email: 'maria.gonzalez@empresa.com',
-      passwordHash: null, // socio demo sin acceso interno
-      phone: '+58-414-2222222',
-      hireDate: new Date('2019-03-10'),
-      membershipDate: new Date('2019-04-01'),
-      monthlySalaryVes: 18000000,
-      internalRole: 'member',
-    },
-    {
-      nationalId: 'V-34567890',
-      employeeCode: 'EMP-003',
-      fullName: 'Carlos Rodríguez Martínez',
-      email: 'carlos.rodriguez@empresa.com',
-      passwordHash: null, // socio demo sin acceso interno
-      phone: '+58-416-3333333',
-      hireDate: new Date('2021-06-01'),
-      membershipDate: new Date('2021-07-01'),
-      monthlySalaryVes: 12000000,
-      internalRole: 'member',
-    },
-    {
-      nationalId: 'V-45678901',
-      employeeCode: 'EMP-004',
-      fullName: 'Ana Fernández Torres',
-      email: 'ana.fernandez@empresa.com',
-      passwordHash: null, // socio demo sin acceso interno
-      phone: '+58-424-4444444',
-      hireDate: new Date('2018-09-15'),
-      membershipDate: new Date('2018-10-01'),
-      monthlySalaryVes: 22000000,
-      internalRole: 'member',
-    },
-    {
-      nationalId: 'V-56789012',
-      employeeCode: 'EMP-005',
-      fullName: 'Luis Sánchez Ramírez',
-      email: 'luis.sanchez@empresa.com',
-      passwordHash: null, // socio demo sin acceso interno
-      phone: '+58-412-5555555',
-      hireDate: new Date('2022-01-20'),
-      membershipDate: new Date('2022-02-15'),
-      monthlySalaryVes: 10000000,
-      internalRole: 'member',
-    },
-  ];
-
-  for (const s of socios) {
-    const user = await prisma.user.upsert({
-      where: { email: s.email },
-      update: s,
-      create: s,
-    });
-
-    // SavingsAccount inicial (algunos aportes base)
-    await prisma.savingsAccount.upsert({
-      where: { memberId: user.id },
-      update: {},
-      create: {
-        memberId: user.id,
-        memberContributionVes: 500000,
-        employerContributionVes: 750000,
-        voluntarySavingsVes: 100000,
-        dividendsVes: 0,
-        blockedAmountVes: 0,
-      },
-    });
-
-    // SavingsLedger: aportes iniciales (idempotente por referenceCode)
-    const yaTieneLedger = await prisma.savingsLedger.findFirst({
-      where: { accountId: user.id, referenceCode: 'DEMO-APORTE-INICIAL' },
-    });
-    if (yaTieneLedger) continue;
-    await prisma.savingsLedger.create({
-      data: {
-        accountId: user.id,
-        transactionType: 'MEMBER_CONTRIBUTION',
-        amountVes: 500000,
-        referenceCode: 'DEMO-APORTE-INICIAL',
-        description: 'Aporte inicial del socio (demo)',
-        transactionDate: new Date(),
-      },
-    });
-    await prisma.savingsLedger.create({
-      data: {
-        accountId: user.id,
-        transactionType: 'EMPLOYER_CONTRIBUTION',
-        amountVes: 750000,
-        referenceCode: 'DEMO-APORTE-PATRONAL',
-        description: 'Aporte patronal inicial (demo)',
-        transactionDate: new Date(),
-      },
-    });
-  }
-  console.log(`  ✅ Socios de prueba (${socios.length}) con cuentas y ledger`);
-
-  console.log('\n✅ 06-socios-prueba completado');
-  await prisma.$disconnect();
+  });
 }
 
-main().catch(e => { console.error('💥', e); process.exit(1); });
+async function main() {
+  console.log('06-socios-prueba: socios demo con aportes (idempotente)...');
+  for (const { aportes, ...socio } of SOCIOS) {
+    const user = await prisma.user.upsert({
+      where: { email: socio.email },
+      update: { ...socio, internalRole: 'member', status: 'ACTIVE' },
+      create: { ...socio, internalRole: 'member', status: 'ACTIVE', passwordHash: null },
+    });
+    const account = await prisma.savingsAccount.upsert({
+      where: { memberId: user.id },
+      update: {},
+      create: { memberId: user.id },
+    });
+    for (const [transactionType, amountVes] of aportes) {
+      const referenceCode = REF[transactionType];
+      await prisma.savingsLedger.upsert({
+        where: { accountId_referenceCode: { accountId: account.id, referenceCode } },
+        update: {},
+        create: {
+          accountId: account.id,
+          transactionType,
+          amountVes,
+          referenceCode,
+          description: 'Aporte demo inicial',
+          transactionDate: new Date(),
+        },
+      });
+    }
+    await refreshSummary(account.id);
+  }
+  console.log(`  Socios demo (${SOCIOS.length}) con haberes derivados del ledger`);
+  console.log('06-socios-prueba completado');
+}
+
+main()
+  .catch((e) => { console.error(e); process.exit(1); })
+  .finally(async () => { await prisma.$disconnect(); });

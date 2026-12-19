@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
-import prisma from '../../../../../../../lib/prisma';
 import { auth } from '../../../../../../../lib/auth';
 import { hasInternalAccess } from '../../../../../../../lib/rbac';
+import { getHaberes, serializeEntry } from '../../../../../../../lib/socios-service';
 
 export async function GET(
   _request: Request,
@@ -18,27 +18,6 @@ export async function GET(
 
   const { memberId } = await params;
 
-  const account = await prisma.savingsAccount.findFirst({
-    where: { memberId },
-  });
-
-  if (!account) {
-    return NextResponse.json({ memberId, transactions: [] });
-  }
-
-  const transactions = await prisma.savingsLedger.findMany({
-    where: { accountId: account.id },
-    orderBy: { transactionDate: 'desc' },
-  });
-
-  return NextResponse.json({
-    memberId,
-    transactions: transactions.map((entry) => ({
-      id: entry.id,
-      transactionType: entry.transactionType,
-      amountVes: Number(entry.amountVes),
-      transactionDate: entry.transactionDate.toISOString(),
-      description: entry.description,
-    })),
-  });
+  const { entries } = await getHaberes(memberId);
+  return NextResponse.json({ memberId, transactions: entries.map(serializeEntry) });
 }

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
-import prisma from '../../../../../../../lib/prisma';
 import { auth } from '../../../../../../../lib/auth';
 import { hasInternalAccess } from '../../../../../../../lib/rbac';
+import { getHaberes } from '../../../../../../../lib/socios-service';
 
 export async function GET(
   _request: Request,
@@ -18,30 +18,10 @@ export async function GET(
 
   const { memberId } = await params;
 
-  const account = await prisma.savingsAccount.findFirst({
-    where: { memberId },
-  });
-
+  // Fase 1: saldo derivado del ledger inmutable, no del resumen guardado.
+  const { account, haberes } = await getHaberes(memberId);
   if (!account) {
-    return NextResponse.json(
-      {
-        memberId,
-        memberContributionVes: 0,
-        employerContributionVes: 0,
-        voluntarySavingsVes: 0,
-        dividendsVes: 0,
-        blockedAmountVes: 0,
-      },
-      { status: 404 },
-    );
+    return NextResponse.json({ memberId, ...haberes }, { status: 404 });
   }
-
-  return NextResponse.json({
-    memberId,
-    memberContributionVes: Number(account.memberContributionVes),
-    employerContributionVes: Number(account.employerContributionVes),
-    voluntarySavingsVes: Number(account.voluntarySavingsVes),
-    dividendsVes: Number(account.dividendsVes),
-    blockedAmountVes: Number(account.blockedAmountVes),
-  });
+  return NextResponse.json({ memberId, ...haberes });
 }

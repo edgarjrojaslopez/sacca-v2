@@ -93,6 +93,7 @@ const navSections: NavSection[] = [
   {
     title: 'SOCIOS Y HABERES',
     items: [
+      { name: 'Socios', href: '/internal/socios', icon: UsersIcon },
       { name: 'Saldos y Haberes', href: '/internal/balances', icon: PiggyBankIcon },
     ],
   },

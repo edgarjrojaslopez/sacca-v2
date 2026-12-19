@@ -2,11 +2,13 @@ import { z } from 'zod';
 
 export const balanceResponseSchema = z.object({
   memberId: z.string(),
-  memberContributionVes: z.number(),
-  employerContributionVes: z.number(),
-  voluntarySavingsVes: z.number(),
-  dividendsVes: z.number(),
-  blockedAmountVes: z.number(),
+  memberContributionVes: z.coerce.number(),
+  employerContributionVes: z.coerce.number(),
+  voluntarySavingsVes: z.coerce.number(),
+  dividendsVes: z.coerce.number(),
+  blockedAmountVes: z.coerce.number(),
+  totalVes: z.coerce.number().optional(),
+  availableVes: z.coerce.number().optional(),
 });
 
 export const ledgerResponseSchema = z.object({
@@ -15,9 +17,9 @@ export const ledgerResponseSchema = z.object({
     z.object({
       id: z.string().optional(),
       transactionType: z.string(),
-      amountVes: z.number(),
+      amountVes: z.coerce.number(),
       transactionDate: z.string().optional(),
-      description: z.string().optional(),
+      description: z.string().nullable().optional(),
     }),
   ),
 });

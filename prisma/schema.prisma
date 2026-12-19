@@ -54,7 +54,14 @@ model User {
   internalRole String?
   bankAccount String?
   monthlySalaryVes Decimal @default(0) @db.Decimal(18, 4)
+  // Fase 1: datos del socio (internalRole = 'member')
+  employer     String?
+  jobTitle     String?   @map("job_title")
+  beneficiaries Json?
   createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at")
+  savingsAccount SavingsAccount?
+  ledgerCreated  SavingsLedger[] @relation("LedgerCreatedBy")
 }
 
 model ExchangeRate {
@@ -76,6 +83,8 @@ model SavingsAccount {
   dividendsVes           Decimal @default(0) @db.Decimal(18, 4)
   blockedAmountVes       Decimal @default(0) @db.Decimal(18, 4)
   updatedAt              DateTime @updatedAt @map("updated_at")
+  member                 User    @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  ledger                 SavingsLedger[]
 }
 
 model SavingsLedger {
@@ -89,6 +98,18 @@ model SavingsLedger {
   description       String?
   transactionDate  DateTime @map("transaction_date")
   createdAt         DateTime @default(now()) @map("created_at")
+  // Fase 1: ledger inmutable con reverso enlazado e idempotencia por referencia
+  createdById       String?  @map("created_by_id")
+  isReversal        Boolean  @default(false) @map("is_reversal")
+  reversalOfId      String?  @unique @map("reversal_of_id")
+  reversalReason    String?  @map("reversal_reason")
+  account           SavingsAccount @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  createdBy         User?    @relation("LedgerCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  reversalOf        SavingsLedger? @relation("LedgerReversal", fields: [reversalOfId], references: [id], onDelete: Restrict)
+  reversedBy        SavingsLedger? @relation("LedgerReversal")
+
+  @@unique([accountId, referenceCode], map: "uk_ledger_account_reference")
+  @@index([accountId, transactionDate], map: "idx_ledger_account_date")
 }
 
 model LoanType {
