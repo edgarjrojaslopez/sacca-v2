@@ -1,0 +1,1418 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum MemberStatus {
+  ACTIVE
+  SUSPENDED
+  RETIRED
+  DECEASED
+}
+
+enum TransactionType {
+  MEMBER_CONTRIBUTION
+  EMPLOYER_CONTRIBUTION
+  VOLUNTARY_DEPOSIT
+  PARTIAL_WITHDRAWAL
+  TOTAL_WITHDRAWAL
+  LOAN_GUARANTEE_LOCK
+  LOAN_GUARANTEE_RELEASE
+  DIVIDEND_CREDIT
+}
+
+enum LoanStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  ACTIVE
+  PAID
+  DEFAULTED
+}
+
+enum InstallmentStatus {
+  PENDING
+  PAID
+  OVERDUE
+}
+
+model User {
+  id            String    @id @default(cuid())
+  nationalId   String?   @unique
+  employeeCode String?   @unique
+  fullName     String
+  email        String    @unique
+  passwordHash String?
+  phone        String?
+  hireDate     DateTime? @map("hire_date")
+  membershipDate DateTime? @map("membership_date")
+  status       MemberStatus @default(ACTIVE)
+  internalRole String?
+  bankAccount String?
+  monthlySalaryVes Decimal @default(0) @db.Decimal(18, 4)
+  createdAt    DateTime  @default(now()) @map("created_at")
+}
+
+model ExchangeRate {
+  id           Int      @id @default(autoincrement())
+  currencyPair String   @default("USD/VES")
+  rate        Decimal  @default(0) @db.Decimal(18, 6)
+  effectiveDate DateTime @map("effective_date")
+  source      String   @default("BCV_OFICIAL")
+  createdBy   String?
+  createdAt   DateTime @default(now()) @map("created_at")
+}
+
+model SavingsAccount {
+  id                     String  @id @default(cuid())
+  memberId               String  @unique   // ← AGREGA @unique aquí
+  memberContributionVes  Decimal @default(0) @db.Decimal(18, 4)
+  employerContributionVes Decimal @default(0) @db.Decimal(18, 4)
+  voluntarySavingsVes    Decimal @default(0) @db.Decimal(18, 4)
+  dividendsVes           Decimal @default(0) @db.Decimal(18, 4)
+  blockedAmountVes       Decimal @default(0) @db.Decimal(18, 4)
+  updatedAt              DateTime @updatedAt @map("updated_at")
+}
+
+model SavingsLedger {
+  id                 String  @id @default(cuid())
+  accountId         String
+  transactionType   TransactionType
+  amountVes         Decimal @default(0) @db.Decimal(18, 4)
+  exchangeRateApplied Decimal? @default(0) @db.Decimal(18, 6)
+  amountUsdRef      Decimal? @default(0) @db.Decimal(18, 4)
+  referenceCode     String?
+  description       String?
+  transactionDate  DateTime @map("transaction_date")
+  createdAt         DateTime @default(now()) @map("created_at")
+}
+
+model LoanType {
+  id                    String  @id @default(cuid())
+  name                  String  @unique
+  maxInstallments      Int
+  annualInterestRate   Decimal @default(0) @db.Decimal(5, 2)
+  maxHaberesPercentage Decimal @default(0) @db.Decimal(5, 2)
+  isIndexedToUsd       Boolean @default(false)
+  requiresGuarantors  Boolean @default(false)
+}
+
+model Loan {
+  id             String  @id @default(cuid())
+  memberId       String
+  loanTypeId     String
+  principalVes  Decimal @default(0) @db.Decimal(18, 4)
+  principalUsd  Decimal? @default(0) @db.Decimal(18, 4)
+  disbursementRate Decimal? @default(0) @db.Decimal(18, 6)
+  interestRate  Decimal @default(0) @db.Decimal(5, 2)
+  termCount     Int
+  frequency     String  @default("BIWEEKLY")
+  status        LoanStatus @default(PENDING)
+  approvedBy    String?
+  disbursedAt   DateTime? @map("disbursed_at")
+}
+
+model LoanInstallment {
+  id            String  @id @default(cuid())
+  loanId        String
+  installmentNumber Int
+  dueDate      DateTime @map("due_date")
+  principalDueUsd Decimal? @default(0) @db.Decimal(18, 4)
+  interestDueUsd Decimal? @default(0) @db.Decimal(18, 4)
+  totalDueUsd  Decimal? @default(0) @db.Decimal(18, 4)
+  paidAmountVes Decimal? @default(0) @db.Decimal(18, 4)
+  paidRate     Decimal? @default(0) @db.Decimal(18, 6)
+  status       InstallmentStatus @default(PENDING)
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  userId     String?
+  action    String
+  entityName String?
+  entityId  String?
+  oldValues Json?
+  newValues Json?
+  ipAddress String?
+  createdAt DateTime @default(now()) @map("created_at")
+}
+
+enum ProveedorStatus {
+  ACTIVO
+  INACTIVO
+  SUSPENDIDO
+}
+
+enum TipoPersona {
+  NATURAL_RESIDENTE
+  NATURAL_NO_RESIDENTE
+  JURIDICA_DOMICILIADA
+  JURIDICA_NO_DOMICILIADA
+}
+
+enum CondicionIva {
+  ORDINARIO
+  FORMAL
+  NO_SUJETO
+}
+
+enum TipoCuentaBancaria {
+  CORRIENTE
+  AHORRO
+}
+
+enum MonedaOperacion {
+  VES
+  USD
+  MULTIMONEDA
+}
+
+enum EstadoFacturaProveedor {
+  PENDIENTE
+  PARCIAL
+  PAGADA
+  ANULADA
+  VENCIDA
+}
+
+enum TipoComprobantePago {
+  TRANSFERENCIA
+  PAGO_MOVIL
+  ZELLE
+  EFECTIVO
+  CHEQUE
+}
+
+enum TipoDocumentoProveedor {
+  FACTURA
+  NOTA_CREDITO
+  NOTA_DEBITO
+}
+
+model Proveedor {
+  id                String   @id @default(cuid())
+  rif               String   @unique
+  nombre            String
+  contacto          String?
+  telefono          String?
+  email             String?
+  direccion         String?
+  status            ProveedorStatus @default(ACTIVO)
+  tipoPersona            TipoPersona @default(JURIDICA_DOMICILIADA)
+  condicionIva           CondicionIva @default(ORDINARIO)
+  retencionIva           Decimal?  @db.Decimal(18, 4) @map("retencion_iva")
+  agenteRetencion        Boolean   @default(false) @map("agente_retencion")
+  sujetoRetencionIsler   Boolean   @default(false) @map("sujeto_retencion_isler")
+  codigoActividad        String?   @map("codigo_actividad")
+  codigoMunicipal        String?   @map("codigo_municipal")
+  monedaOperacion        MonedaOperacion @default(VES) @map("moneda_operacion")
+  banco                  String?  @map("banco")
+  numeroCuenta           String?  @map("numero_cuenta")
+  tipoCuenta             TipoCuentaBancaria @default(CORRIENTE) @map("tipo_cuenta")
+  titularCuenta          String?  @map("titular_cuenta")
+  documentoTitular       String?  @map("documento_titular")
+  pagoMovilBanco        String?  @map("pago_movil_banco")
+  pagoMovilTelefono     String?  @map("pago_movil_telefono")
+  pagoMovilDocumento    String?   @map("pago_movil_documento")
+  cuentaCustodia        String?   @map("cuenta_custodia")
+  zelle                 String?
+  wireInternacional     String?   @map("wire_internacional")
+  billeteraDigital      String?   @map("billetera_digital")
+  cuentaContableId      String?   @map("cuenta_contable_id")
+  cuentaContable        CuentaContable? @relation("ProveedorCuentaContable", fields: [cuentaContableId], references: [id])
+  diasCredito           Int      @default(0) @map("dias_credito")
+  fechaVencimientoRif   DateTime? @map("fecha_vencimiento_rif")
+  fechaRegistro         DateTime @default(now()) @map("fecha_registro")
+  creadoPor             String?
+  actualizadoPor        String?
+  actualizadoEn         DateTime? @updatedAt @map("actualizado_en")
+  facturas              FacturaProveedor[]
+}
+
+model FacturaProveedor {
+  id               String              @id @default(cuid())
+  proveedorId      String              @map("proveedor_id")
+  proveedor        Proveedor           @relation(fields: [proveedorId], references: [id])
+  tipoDocumento    TipoDocumentoProveedor @default(FACTURA) @map("tipo_documento")
+  numeroFactura    String              @map("numero_factura")
+  fecha            DateTime
+  fechaVencimiento DateTime            @map("fecha_vencimiento")
+  montoVes         Decimal             @db.Decimal(18, 4) @map("monto_ves")
+  montoUsd         Decimal?            @db.Decimal(18, 4) @map("monto_usd")
+  tasaAplicada     Decimal?            @db.Decimal(18, 6) @map("tasa_aplicada")
+  estado           EstadoFacturaProveedor @default(PENDIENTE) @map("estado")
+  descripcion      String?
+  referencia       String?
+  creadoPor        String?
+  creadoEn         DateTime            @default(now()) @map("creado_en")
+  cuentaPorPagar   CuentaPorPagar?
+}
+
+model CuentaPorPagar {
+  id               String   @id @default(cuid())
+  facturaId        String   @unique @map("factura_id")
+  factura          FacturaProveedor @relation(fields: [facturaId], references: [id])
+  montoPendiente   Decimal  @db.Decimal(18, 4) @map("monto_pendiente")
+  montoPagado      Decimal  @db.Decimal(18, 4) @default(0) @map("monto_pagado")
+  fechaPagoProgramado DateTime? @map("fecha_pago_programado")
+  estado           String   @default("PENDIENTE") @map("estado") // PENDIENTE, PARCIAL, PAGADA, ANULADA
+  creadoEn         DateTime @default(now()) @map("creado_en")
+  actualizadoEn    DateTime? @updatedAt @map("actualizado_en")
+  pagos            PagoProveedor[]
+}
+
+model PagoProveedor {
+  id                String   @id @default(cuid())
+  cuentaPorPagarId  String   @map("cuenta_por_pagar_id")
+  cuentaPorPagar    CuentaPorPagar @relation(fields: [cuentaPorPagarId], references: [id])
+  monto             Decimal  @db.Decimal(18, 4)
+  fecha             DateTime
+  tipoComprobante   TipoComprobantePago @map("tipo_comprobante")
+  referencia        String?
+  comprobante       String?
+  creadoPor         String?
+  creadoEn          DateTime @default(now()) @map("creado_en")
+}
+
+enum NaturalezaCuenta {
+  DEUDORA
+  ACREDORA
+}
+
+enum ClaseContable {
+  ACTIVOS
+  PASIVOS
+  PATRIMONIO
+  INGRESOS
+  GASTOS
+  IMPUESTOS
+  CUENTAORDEN
+}
+
+enum EstadoComprobante {
+  BORRADOR
+  CONTABILIZADO
+  ANULADO
+}
+
+enum TipoComprobanteContable {
+  INGRESO
+  EGRESO
+  AJUSTE
+  APERTURA
+  CIERRE
+  TRASLADO
+}
+
+model CuentaContable {
+  id                  String   @id @default(cuid())
+  codigo              String   @unique
+  codContable         String   @db.VarChar(9)          // 9 dígitos - Código contable principal
+  codPrimerAuxiliar   String   @db.VarChar(3)          // 3 dígitos - Primer auxiliar
+  codContableAuxiliar String?  @db.VarChar(8)          // 8 dígitos - Auxiliar contable (cédula socio)
+  nombre              String
+  descripcion         String?
+  clase               ClaseContable
+  naturaleza          NaturalezaCuenta
+  nivel               Int
+  cuentaPadre         String?
+  padre               CuentaContable? @relation("CuentaHija", fields: [cuentaPadre], references: [id])
+  hijas               CuentaContable[] @relation("CuentaHija")
+  bancos              Banco[] @relation("BancoCuentaContable")
+  asientos            AsientoContable[]
+  proveedores         Proveedor[] @relation("ProveedorCuentaContable")
+  activo              Boolean    @default(true)
+  creadoPor           String?
+  creadoEn            DateTime   @default(now()) @map("creado_en")
+  actualizadoPor      String?
+  actualizadoEn       DateTime?  @updatedAt @map("actualizado_en")
+
+  @@index([codContable, codPrimerAuxiliar, codContableAuxiliar])
+}
+
+model ComprobanteContable {
+  id               String              @id @default(cuid())
+  numero           String              @unique
+  fecha              DateTime
+  tipo               TipoComprobanteContable
+  estado             EstadoComprobante @default(BORRADOR)
+  montoTotalVes      Decimal           @db.Decimal(18, 4) @default(0) @map("monto_total_ves")
+  montoTotalUsd      Decimal?          @db.Decimal(18, 4) @map("monto_total_usd")
+  descripcion        String?
+  referencia         String?
+  creadoPor          String?
+  creadoEn           DateTime          @default(now()) @map("creado_en")
+  contabilizadoEn    DateTime?         @map("contabilizado_en")
+  contabilizadoPor   String?
+  asientos           AsientoContable[]
+}
+
+model AsientoContable {
+  id                String   @id @default(cuid())
+  comprobanteId     String   @map("comprobante_id")
+  comprobante       ComprobanteContable @relation(fields: [comprobanteId], references: [id])
+  cuentaContableId  String   @map("cuenta_contable_id")
+  cuentaContable    CuentaContable @relation(fields: [cuentaContableId], references: [id])
+  debitoVes         Decimal  @db.Decimal(18, 4) @default(0) @map("debito_ves")
+  creditoVes        Decimal  @db.Decimal(18, 4) @default(0) @map("credito_ves")
+  debitoUsd         Decimal? @db.Decimal(18, 4) @map("debito_usd")
+  creditoUsd        Decimal? @db.Decimal(18, 4) @map("credito_usd")
+  concepto          String?
+  referencia        String?
+  orden             Int      @default(0)
+  creadoPor         String?
+  creadoEn          DateTime @default(now()) @map("creado_en")
+}
+
+enum TipoDocumentoNumerado {
+  COMPROBANTE_CONTABLE
+  FACTURA_PROVEEDOR
+  RECIBO_PAGO
+  ESTADO_CUENTA
+  SOLICITUD_PRESTAMO
+  RETIRO_HABERES
+}
+
+enum TipoOperacionMantenimiento {
+  REPARACION_INTEGRIDAD
+  REINDEXACION
+  LIMPIEZA_LOGS
+  BACKUP
+  RESTAURACION
+  MIGRACION
+}
+
+model ConfiguracionSistema {
+  id                    String   @id @default(cuid())
+  nombreCaja            String   @default("Caja de Ahorros SACCA")
+  rifCaja               String?
+  direccion             String?
+  telefono              String?
+  email                 String?
+  porcentajeMaxPrestamo Decimal  @db.Decimal(5, 2) @default(80) @map("porcentaje_max_prestamo") // % de haberes disponibles
+  plazoMesesMinimo      Int      @default(6) @map("plazo_meses_minimo") // meses de antigüedad para préstamo
+  tasaInteresDefault    Decimal  @db.Decimal(5, 2) @default(12) @map("tasa_interes_default") // tasa anual default %
+  monedaBase            String   @default("VES")
+  requiereGarantia      Boolean  @default(true)
+  activo                Boolean  @default(true)
+  creadoPor             String?
+  creadoEn              DateTime @default(now()) @map("creado_en")
+  actualizadoPor        String?
+  actualizadoEn         DateTime? @updatedAt @map("actualizado_en")
+}
+
+model NumeracionDocumento {
+  id           String              @id @default(cuid())
+  tipoDocumento TipoDocumentoNumerado @unique @map("tipo_documento")
+  prefijo      String              @default("") @map("prefijo")
+  numeroActual Int                 @default(0) @map("numero_actual")
+  longitud     Int                 @default(6) @map("longitud")
+  activo       Boolean             @default(true)
+  creadoPor    String?
+  creadoEn     DateTime            @default(now()) @map("creado_en")
+  actualizadoPor String?
+  actualizadoEn  DateTime?         @updatedAt @map("actualizado_en")
+}
+
+model LogMantenimientoBD {
+  id             String              @id @default(cuid())
+  tipoOperacion  TipoOperacionMantenimiento @map("tipo_operacion")
+  descripcion    String
+  detalle        Json?
+  estado         String              @default("EXITOSO") // EXITOSO, FALLADO, PARCIAL
+  ejecutadoPor   String?
+  ejecutadoEn    DateTime            @default(now()) @map("ejecutado_en")
+  duracionSegundos Int?              @map("duracion_segundos")
+}
+
+// ============================================================================
+// 1. CATÁLOGOS MAESTROS Y CONFIGURACIÓN (MIGRACIÓN CAPRES)
+// ============================================================================
+
+model CatEstado {
+  codEstado Int     @id @default(0) @map("CodEstado")
+  nomEstado String? @db.VarChar(30) @map("NomEstado")
+
+  @@map("catestados")
+}
+
+model CatCapitania {
+  codCapitania Int     @id @default(0) @map("CodCapitania")
+  nomCapitania String? @db.VarChar(100) @map("NomCapitania")
+
+  @@map("catcapitanias")
+}
+
+model CatCargo {
+  codCargo     Int     @id @default(0) @map("CodCargo")
+  denominacion String? @db.VarChar(100) @map("Denominacion")
+
+  @@map("catcargos")
+}
+
+model TipoNomina {
+  codigoTN    Int     @id @default(0) @map("CodigoTN")
+  descripcion String? @db.VarChar(40) @map("Descripcion")
+  frecuencia  String? @db.VarChar(1) @map("Frecuencia")
+
+  @@map("tiponomina")
+}
+
+model TipoPrestamo {
+  clavePrestamo         Int      @id @default(0) @map("ClavePrestamo")
+  claveNomina           String?  @db.VarChar(5) @map("ClaveNomina")
+  descripcion           String?  @db.VarChar(40) @map("Descripcion")
+  cuentaIngreso         String?  @db.VarChar(9) @map("CuentaIngreso")
+  cuentaContable        String?  @db.VarChar(9) @map("CuentaContable")
+  cuentaInteresDiferido String?  @db.VarChar(9) @map("CuentaInteresDiferido")
+  minimasS              Int?     @map("MinimasS")
+  maximasS              Int?     @map("MaximasS")
+  minimasQ              Int?     @map("MinimasQ")
+  maximasQ              Int?     @map("MaximasQ")
+  minimosM              Int?     @map("MinimosM")
+  maximosM              Int?     @map("MaximosM")
+  interesAnual          Decimal? @default(0.0000) @db.Decimal(10, 4) @map("InteresAnual")
+  afectaDisponibilidad  String?  @db.VarChar(1) @map("AfectaDisponibilidad")
+  modoCalculo           String?  @db.VarChar(1) @map("ModoCalculo")
+  interesAnticipado     String?  @db.VarChar(1) @map("InteresAnticipado")
+  reintegraInteres      String?  @db.VarChar(1) @map("ReintegraInteres")
+  sumaCapInt            String?  @db.VarChar(1) @map("SumaCapInt")
+  fiador                String?  @db.VarChar(1) @map("Fiador")
+
+  // Relaciones explícitas
+  solicitudes           Solicitud[]
+  prestamos             Prestamo[]
+  amortizaciones        Amortizacion[]
+
+  @@index([claveNomina], map: "idx_clave_nomina")
+  @@map("tipoprestamo")
+}
+
+model TipoRetiro {
+  codigoTipoRetiro String  @id @db.VarChar(2) @map("CodigoTipoRetiro")
+  descripcion      String? @db.VarChar(25) @map("Descripcion")
+
+  @@map("tiporetiro")
+}
+
+model MotivoRetiro {
+  codigoMotivo String  @id @db.VarChar(2) @map("CodigoMotivo")
+  descripcion  String? @db.VarChar(50) @map("Descripcion")
+
+  @@map("motivoretiro")
+}
+
+model TipoInstrumento {
+  codTipoInstrumento String          @id @db.VarChar(3) @map("CodTipoInstrumento")
+  descripcion        String?         @db.VarChar(20) @map("Descripcion")
+  colocaciones       CatColocacion[]
+
+  @@map("tipoinstrumento")
+}
+
+// Catálogo maestro de bancos (usado internamente por los usuarios)
+model CatBanco {
+  codigoBanco      String    @db.VarChar(3) @map("CodigoBanco")
+  numeroCuenta     String?   @db.VarChar(20) @map("NumeroCuenta")
+  nombre           String?   @db.VarChar(30) @map("Nombre")
+  codContable      String    @db.VarChar(9) @map("CodContable")
+  tipoCuenta       String?   @db.VarChar(2) @map("TipoCuenta")
+  fechaUltCon      DateTime? @map("FechaUltCon")
+  saldoI           Decimal?  @default(0.00) @db.Decimal(18, 2) @map("SaldoI")
+  saldoA           Decimal?  @default(0.00) @db.Decimal(18, 2) @map("SaldoA")
+  auxiliarContable String?   @db.VarChar(3) @map("AuxiliarContable")
+
+  @@id([codigoBanco, codContable])
+  @@map("catbancos")
+}
+
+// Modelo Banco para gestión de cuentas bancarias por el sistema
+model Banco {
+  id                String    @id @default(cuid())
+  codigo            String    @unique @db.VarChar(4) // Código BCV (ej: 0102)
+  nombre            String    @db.VarChar(100)
+  rif               String?   @db.VarChar(20)
+  tipo              String?   @db.VarChar(50)
+  activo            Boolean   @default(true)
+  cuentaContableId  String?   @map("cuenta_contable_id")
+  cuentaContable    CuentaContable? @relation("BancoCuentaContable", fields: [cuentaContableId], references: [id])
+  saldoActualVes    Decimal   @default(0) @db.Decimal(18, 2) @map("saldo_actual_ves")
+  saldoActualUsd    Decimal?  @default(0) @db.Decimal(18, 2) @map("saldo_actual_usd")
+  ultimaActualizacion DateTime? @map("ultima_actualizacion")
+  creadoPor         String?
+  creadoEn          DateTime  @default(now()) @map("creado_en")
+  actualizadoPor    String?
+  actualizadoEn     DateTime? @updatedAt @map("actualizado_en")
+
+  @@map("bancos")
+}
+
+model CatProveedor {
+  codProveedor         String  @id @default("0") @db.VarChar(3) @map("CodProveedor")
+  nomProveedor         String  @db.VarChar(50) @map("NomProveedor")
+  telProveedor         String? @db.VarChar(50) @map("TelProveedor")
+  fax                  String? @db.VarChar(15) @map("Fax")
+  email                String? @db.VarChar(30) @map("Email")
+  web                  String? @db.VarChar(20) @map("Web")
+  direccion            String? @db.Text @map("Direccion")
+  contacto             String? @db.VarChar(40) @map("Contacto")
+  telContacto          String? @db.VarChar(30) @map("TelContacto")
+  rif                  String? @db.VarChar(15) @map("RIF")
+  codContable          String? @db.VarChar(20) @map("CodContable")
+  proveedor            String?        @db.VarChar(1) @map("Proveedor")
+  nroCuentaATrasnferir String?        @db.VarChar(20) @map("NroCuentaATrasnferir")
+  detalles             DetProveedor[]
+
+  @@map("catproveedores")
+}
+
+model CatJunta {
+  nroJunta      Int       @id @default(0) @map("NroJunta")
+  fechaJunta    DateTime? @map("FechaJunta")
+  observacion   String?   @db.VarChar(100) @map("Observacion")
+  estatus       String?   @db.VarChar(1) @map("Estatus")
+  origen        String?   @db.VarChar(1) @map("Origen")
+  pcname        String?   @db.VarChar(20) @map("Pcname")
+  usuario       String?   @db.VarChar(4) @map("Usuario")
+  fechaRegistro DateTime? @map("FechaRegistro")
+
+  @@map("catjuntas")
+}
+
+model Contador {
+  id                             Int       @id @default(autoincrement()) @map("Id")
+  nroComprobante                 Int?      @map("NroComprobante")
+  nroSolicitudP                  Int?      @map("NroSolicitudP")
+  nroFianza                      Int?      @map("NroFianza")
+  retiros                        Int?      @default(0) @map("Retiros")
+  bancos                         Int?      @default(0) @map("Bancos")
+  fecUltimoCierreEmp             DateTime? @map("FecUltimoCierreEmp")
+  fecUltimoCierreObr             DateTime? @map("FecUltimoCierreObr")
+  nroReintegro                   Int?      @default(0) @map("NroReintegro")
+  exposiciones                   Int?      @default(0) @map("Exposiciones")
+  desxMontepio                   Decimal?  @default(0.00) @db.Decimal(18, 2) @map("DesxMontepio")
+  edoCtaxEmail                   String?   @db.VarChar(1) @map("EdoCtaxEmail")
+  masdeunRetiro                  String?   @db.VarChar(1) @map("MasdeunRetiro")
+  datosActuales                  Int?      @default(0) @map("DatosActuales")
+  fechaEdoCuenta                 DateTime? @map("FechaEdoCuenta")
+  numTransferencia               Int?      @default(0) @map("NumTransferencia")
+  nroSolicitudChequeTransferencia Int?      @default(0) @map("NroSolicitudChequeTransferencia")
+  porPrestamos                   Int?      @default(0) @map("PorPrestamos")
+  porRetiros                     Int?      @default(0) @map("PorRetiros")
+  junta                          Int?      @default(0) @map("Junta")
+  fechaEdoCuentaCAPRES           DateTime? @map("FechaEdoCuentaCAPRES")
+
+  @@map("contadores")
+}
+
+// ============================================================================
+// 2. GESTIÓN DE SOCIOS Y HABERES (MIGRACIÓN CAPRES)
+// ============================================================================
+
+model Socio {
+  codSocio           Int       @id @default(0) @map("CodSocio")
+  nombreCompleto     String?   @db.VarChar(60) @map("NombreCompleto")
+  estatus            String?   @db.VarChar(1) @map("Estatus")
+  nroCtaBanco        String?   @db.VarChar(20) @map("NroCtaBanco")
+  frecuencia         String?   @db.VarChar(1) @map("Frecuencia")
+  codigoTN           Int?      @default(0) @map("CodigoTN")
+  fechaIngreso       DateTime? @map("FechaIngreso")
+  porAporteS         Decimal?  @default(0.0000) @db.Decimal(10, 4) @map("PorAporteS")
+  porAporteP         Decimal?  @default(0.0000) @db.Decimal(10, 4) @map("PorAporteP")
+  saldoInicial       Decimal?  @default(0.00) @db.Decimal(18, 2) @map("SaldoInicial")
+  saldoActual        Decimal?  @default(0.00) @db.Decimal(18, 2) @map("SaldoActual")
+  fecUltimoPrestamo  DateTime? @map("FecUltimoPrestamo")
+  estado             Int?      @default(0) @map("Estado")
+  organismo          Int?      @default(0) @map("Organismo")
+  telefonos          String?   @db.VarChar(50) @map("Telefonos")
+  codInterno         BigInt?   @default(0) @map("CodInterno")
+  fechaUltRecPago    DateTime? @map("FechaUltRecPago")
+  mtoUltRecPago      Decimal?  @default(0.00) @db.Decimal(18, 2) @map("MtoUltRecPago")
+  fechaEgreso        DateTime? @map("FechaEgreso")
+  fechaRegistro      DateTime? @map("FechaRegistro")
+  ultimaModificacion DateTime? @map("UltimaModificacion")
+  email              String?   @db.VarChar(50) @map("Email")
+  codCargo           Int?      @default(0) @map("CodCargo")
+  usuario            String?   @db.VarChar(4) @map("Usuario")
+  pcname             String?   @db.VarChar(20) @map("Pcname")
+
+  // Relaciones explícitas
+  solicitudes        Solicitud[]
+  prestamos          Prestamo[]
+  amortizaciones     Amortizacion[]
+  cuotasEspeciales   CuotaEspecial[]
+  fianzasComoFiador  Fianza[]        @relation("FianzasFiador")
+  fianzasComoDeudor  Fianza[]        @relation("FianzasDeudor")
+  cancelaciones      Cancelacion[]
+  reintegros         Reintegro[]
+  detReintegros      DetReintegro[]
+  descuentosE        DescuentoE[]
+  descuentosO        DescuentoO[]
+  variacionesNomina  VariacionNomina[]
+  detDividendos      DetDividendo[]
+  pagosDividendos    PagoDividendo[]
+
+  @@index([codInterno], map: "idx_cod_interno")
+  @@index([estatus], map: "idx_estatus")
+  @@map("socios")
+}
+
+model Beneficiario {
+  idBeneficiario     Int      @id @default(autoincrement()) @map("IdBeneficiario")
+  codSocio           Int      @default(0) @map("CodSocio")
+  cedulaBeneficiario Int?     @default(0) @map("CedulaBeneficiario")
+  nombreBeneficiario String?  @db.VarChar(80) @map("NombreBeneficiario")
+  parentesco         String?  @db.VarChar(1) @map("Parentesco")
+  porMonto           Decimal? @default(0.0000) @db.Decimal(10, 4) @map("PorMonto")
+  monto              Decimal? @default(0.00) @db.Decimal(18, 2) @map("Monto")
+
+  @@index([codSocio], map: "idx_cod_socio")
+  @@map("beneficiarios")
+}
+
+model Alerta {
+  idRegistro Int     @id @default(autoincrement()) @map("IdRegistro")
+  codSocio   Int?    @default(0) @map("CodSocio")
+  mensaje    String? @db.VarChar(250) @map("Mensaje")
+  activo     String? @db.VarChar(1) @map("Activo")
+
+  @@index([codSocio], map: "idx_cod_socio")
+  @@map("alertas")
+}
+
+model Aporte {
+  idAporte      BigInt    @id @default(autoincrement()) @map("IdAporte")
+  codSocio      Int       @default(0) @map("CodSocio")
+  codInterno    BigInt?   @default(0) @map("CodInterno")
+  fecAporte     DateTime? @map("FecAporte")
+  aporteS       Decimal?  @default(0.00) @db.Decimal(18, 2) @map("AporteS")
+  aporteP       Decimal?  @default(0.00) @db.Decimal(18, 2) @map("AporteP")
+  aporteV       Decimal?  @default(0.00) @db.Decimal(18, 2) @map("AporteV")
+  sumaApo       Decimal?  @default(0.00) @db.Decimal(18, 2) @map("SumaApo")
+  contabilizado String?   @db.VarChar(1) @map("Contabilizado")
+  fecCarga      DateTime? @map("FecCarga")
+  concepto      Int?      @default(0) @map("Concepto")
+
+  @@index([codSocio, fecAporte], map: "idx_socio_fecha")
+  @@map("aportes")
+}
+
+model Retiro {
+  nroRetiro              Int       @id @default(0) @map("NroRetiro")
+  codSocio               Int?      @map("CodSocio")
+  codInterno             String?   @db.VarChar(8) @map("CodInterno")
+  fecRetiro              DateTime? @map("FecRetiro")
+  montoRetiro            Decimal?  @default(0.00) @db.Decimal(18, 2) @map("MontoRetiro")
+  codigoTipoRetiro       String?   @db.VarChar(2) @map("CodigoTipoRetiro")
+  codigoMotivo           String?   @db.VarChar(2) @map("CodigoMotivo")
+  cancelado              String?   @db.VarChar(1) @map("Cancelado")
+  codBanco               Int?      @default(0) @map("CodBanco")
+  nroCheque              String?   @db.VarChar(12) @map("NroCheque")
+  montoCheque            Decimal?  @default(0.00) @db.Decimal(18, 2) @map("MontoCheque")
+  asiento                String?   @db.VarChar(1) @map("Asiento")
+  fechaCheque            DateTime? @map("FechaCheque")
+  anulado                String?   @db.VarChar(1) @map("Anulado")
+  fecAnulacion           DateTime? @map("FecAnulacion")
+  montoRetiroAS          Decimal?  @default(0.00) @db.Decimal(18, 2) @map("MontoRetiroAS")
+  montoRetiroAP          Decimal?  @default(0.00) @db.Decimal(18, 2) @map("MontoRetiroAP")
+  montoRetiroAV          Decimal?  @default(0.00) @db.Decimal(18, 2) @map("MontoRetiroAV")
+  interesDevuelto        Decimal?  @default(0.00) @db.Decimal(18, 2) @map("InteresDevuelto")
+  clavePrestamo          Int?      @default(0) @map("ClavePrestamo")
+  reintegroCuotasDemas   Decimal?  @default(0.00) @db.Decimal(18, 2) @map("ReintegroCuotasDemas")
+  montoPrestamosACancelar Decimal? @default(0.00) @db.Decimal(18, 2) @map("MontoPrestamosACancelar")
+  formaDePago            String?   @db.VarChar(2) @map("FormaDePago")
+  gastosAdm              Decimal?  @default(0.00) @db.Decimal(18, 2) @map("GastosAdm")
+  junta                  Int?      @default(0) @map("Junta")
+  pcname                 String?   @db.VarChar(20) @map("Pcname")
+  usuario                String?   @db.VarChar(4) @map("Usuario")
+  fechaRegistro          DateTime? @map("FechaRegistro")
+  codConBanco            String?   @db.VarChar(12) @map("CodConBanco")
+
+  @@index([codSocio], map: "idx_socio")
+  @@index([clavePrestamo], map: "idx_clave_prestamo")
+  @@map("retiros")
+}
+
+model DetSolicitudRetiro {
+  nroRetiro        Int      @id @map("NroRetiro")
+  codSocio         Int?     @default(0) @map("CodSocio")
+  codInterno       BigInt?  @default(0) @map("CodInterno")
+  totalHaberes     Decimal? @default(0.00) @db.Decimal(18, 2) @map("TotalHaberes")
+  ochentaPorciento Decimal? @default(0.00) @db.Decimal(18, 2) @map("OchentaPorciento")
+  totalDeuda       Decimal? @default(0.00) @db.Decimal(18, 2) @map("TotalDeuda")
+  totalDisponible  Decimal? @default(0.00) @db.Decimal(18, 2) @map("TotalDisponible")
+
+  @@map("detsolicitudretiro")
+}
+
+// ============================================================================
+// 3. PRÉSTAMOS, SOLICITUDES, AMORTIZACIÓN Y FIANZAS (MIGRACIÓN CAPRES)
+// ============================================================================
+
+model Solicitud {
+  nroSolicitud          Int       @id @map("NroSolicitud")
+  fecSolicitud          DateTime? @map("FecSolicitud")
+  codSocio              Int?      @default(0) @map("CodSocio")
+  codInterno            BigInt?   @default(0) @map("CodInterno")
+  clavePrestamo         Int?      @default(0) @map("ClavePrestamo")
+  monto                 Decimal?  @default(0.00) @db.Decimal(18, 2) @map("Monto")
+  fecInicio             DateTime? @map("FecInicio")
+  fecFinaliza           DateTime? @map("FecFinaliza")
+  nroCuotas             Int?      @map("NroCuotas")
+  montoCuotas           Decimal?  @default(0.00) @db.Decimal(18, 2) @map("MontoCuotas")
+  cuotasEspeciales      Int?      @default(0) @map("CuotasEspeciales")
+  totalCuotas           Int?      @default(0) @map("TotalCuotas")
+  intCobAnticipado      Decimal?  @default(0.00) @db.Decimal(18, 2) @map("IntCobAnticipado")
+  intCobAP              Decimal?  @default(0.00) @db.Decimal(18, 2) @map("IntCobAP")
+  comisionGda           Decimal?  @default(0.00) @db.Decimal(18, 2) @map("ComisionGda")
+  porInteres            Decimal?  @default(0.0000) @db.Decimal(10, 4) @map("PorInteres")
+  codBanco              Int?      @default(0) @map("CodBanco")
+  nroCheque             String?   @db.VarChar(12) @map("NroCheque")
+  montoCheque           Decimal?  @default(0.00) @db.Decimal(18, 2) @map("MontoCheque")
+  fechaCheque           DateTime? @map("FechaCheque")
+  monRefinanciadoMedCor Decimal?  @default(0.00) @db.Decimal(18, 2) @map("MonRefinanciadoMedCor")
+  monRefinanciadoEqu    Decimal?  @default(0.00) @db.Decimal(18, 2) @map("MonRefinanciadoEqu")
+  intDevMedCor          Decimal?  @default(0.00) @db.Decimal(18, 2) @map("IntDevMedCor")
+  intDevEqu             Decimal?  @default(0.00) @db.Decimal(18, 2) @map("IntDevEqu")
+  asiento               String?   @db.VarChar(1) @map("Asiento")
+  aprobado              String?   @db.VarChar(1) @map("Aprobado")
+  anulado               String?   @db.VarChar(1) @map("Anulado")
+  nombreCompleto        String?   @db.VarChar(60) @map("NombreCompleto")
+  descripcion           String?   @db.VarChar(40) @map("Descripcion")
+  formaDePago           String?   @db.VarChar(2) @map("FormaDePago")
+  junta                 Int?      @default(0) @map("Junta")
+  pcname                String?   @db.VarChar(20) @map("Pcname")
+  usuario               String?   @db.VarChar(4) @map("Usuario")
+  fechaRegistro         DateTime? @map("FechaRegistro")
+
+  // Relaciones explícitas
+  socio                 Socio?                 @relation(fields: [codSocio], references: [codSocio])
+  tipoPrestamo          TipoPrestamo?          @relation(fields: [clavePrestamo], references: [clavePrestamo])
+  detalle               DetSolicitudPrestamo?
+  prestamos             Prestamo[]
+  amortizaciones        Amortizacion[]
+  cuotasEspecialesList  CuotaEspecial[]
+  fianzas               Fianza[]
+  cancelaciones         Cancelacion[]
+  interesesDiferidos    IntDiferido[]
+
+  @@index([codSocio], map: "idx_socio")
+  @@index([clavePrestamo], map: "idx_clave_prestamo")
+  @@map("solicitud")
+}
+
+model DetSolicitudPrestamo {
+  nroSolicitud     Int      @id @map("NroSolicitud")
+  codSocio         Int?     @default(0) @map("CodSocio")
+  codInterno       BigInt?  @default(0) @map("CodInterno")
+  totalHaberes     Decimal? @default(0.00) @db.Decimal(18, 2) @map("TotalHaberes")
+  ochentaPorciento Decimal? @default(0.00) @db.Decimal(18, 2) @map("OchentaPorciento")
+  totalDeuda       Decimal? @default(0.00) @db.Decimal(18, 2) @map("TotalDeuda")
+  totalDisponible  Decimal? @default(0.00) @db.Decimal(18, 2) @map("TotalDisponible")
+
+  // Relaciones explícitas
+  solicitud        Solicitud @relation(fields: [nroSolicitud], references: [nroSolicitud])
+
+  @@map("detsolicitudprestamo")
+}
+
+model Prestamo {
+  codSocio               Int       @map("CodSocio")
+  clavePrestamo          Int       @default(0) @map("ClavePrestamo")
+  nroSolicitud           Int       @map("NroSolicitud")
+  fecPrestamo            DateTime  @map("FecPrestamo")
+  fecInicio              DateTime? @map("FecInicio")
+  fecFinaliza            DateTime? @map("FecFinaliza")
+  montoPrestamo          Decimal?  @default(0.00) @db.Decimal(18, 2) @map("MontoPrestamo")
+  descuento              Decimal?  @default(0.00) @db.Decimal(18, 2) @map("Descuento")
+  nroCuotas              Int?      @default(0) @map("NroCuotas")
+  cuotasCanceladas       Int?      @default(0) @map("CuotasCanceladas")
+  porInteres             Decimal?  @default(0.0000) @db.Decimal(10, 4) @map("PorInteres")
+  saldoPrestamo          Decimal?  @default(0.00) @db.Decimal(18, 2) @map("SaldoPrestamo")
+  intCausado             Decimal?  @default(0.00) @db.Decimal(18, 2) @map("IntCausado")
+  intCausadoAP           Decimal?  @default(0.00) @db.Decimal(18, 2) @map("IntCausadoAP")
+  comisionGda            Decimal?  @default(0.00) @db.Decimal(18, 2) @map("ComisionGda")
+  refinanciado           String?   @default("N") @db.VarChar(1) @map("Refinanciado")
+  nroSolicitudRefinancia Int?      @default(0) @map("NroSolicitudRefinancia")
+  intDevuelto            Decimal?  @default(0.00) @db.Decimal(18, 2) @map("IntDevuelto")
+  cancelado              String?   @default("N") @db.VarChar(1) @map("Cancelado")
+  fecCancelacion         DateTime? @map("FecCancelacion")
+  fecUltimoCierre        DateTime? @map("FecUltimoCierre")
+  canceladoRetiro        String?   @default("N") @db.VarChar(1) @map("CanceladoRetiro")
+  nroRetiro              Int?      @default(0) @map("NroRetiro")
+  informatica            String?   @default("S") @db.VarChar(1) @map("Informatica")
+  codInterno             BigInt?   @default(0) @map("CodInterno")
+  cuotasEspeciales       Int?      @default(0) @map("CuotasEspeciales")
+  anulado                String?   @default("N") @db.VarChar(1) @map("Anulado")
+  fecAnulacion           DateTime? @map("FecAnulacion")
+  junta                  Int?      @default(0) @map("Junta")
+  pcname                 String?   @db.VarChar(20) @map("Pcname")
+  usuario                String?   @db.VarChar(4) @map("Usuario")
+
+  // Relaciones explícitas
+  socio                  Socio        @relation(fields: [codSocio], references: [codSocio])
+  tipoPrestamo           TipoPrestamo @relation(fields: [clavePrestamo], references: [clavePrestamo])
+  solicitud              Solicitud    @relation(fields: [nroSolicitud], references: [nroSolicitud])
+
+  @@id([codSocio, clavePrestamo, nroSolicitud, fecPrestamo])
+  @@index([clavePrestamo], map: "idx_clave_prestamo")
+  @@index([nroSolicitud], map: "idx_nro_solicitud")
+  @@map("prestamos")
+}
+
+model Amortizacion {
+  nroSolicitud      Int      @default(0) @map("NroSolicitud")
+  fecha             DateTime @map("Fecha")
+  nroCuotas         Int      @default(0) @map("NroCuotas")
+  codSocio          Int?     @default(0) @map("CodSocio")
+  codInterno        BigInt?  @default(0) @map("CodInterno")
+  saldo             Decimal? @default(0.00) @db.Decimal(18, 2) @map("Saldo")
+  saldoFinal        Decimal? @default(0.00) @db.Decimal(18, 2) @map("SaldoFinal")
+  interesAmortizado Decimal? @default(0.00) @db.Decimal(18, 2) @map("InteresAmortizado")
+  capitalAmortizado Decimal? @default(0.00) @db.Decimal(18, 2) @map("CapitalAmortizado")
+  interesAcum       Decimal? @default(0.00) @db.Decimal(18, 2) @map("InteresAcum")
+  capitalAcum       Decimal? @default(0.00) @db.Decimal(18, 2) @map("CapitalAcum")
+  cobrado           String?  @db.VarChar(1) @map("Cobrado")
+  reintegrado       String?  @db.VarChar(1) @map("Reintegrado")
+  anulado           String?  @db.VarChar(1) @map("Anulado")
+  clavePrestamo     Int?     @default(0) @map("ClavePrestamo")
+
+  // Relaciones explícitas
+  solicitud         Solicitud     @relation(fields: [nroSolicitud], references: [nroSolicitud])
+  socio             Socio?        @relation(fields: [codSocio], references: [codSocio])
+  tipoPrestamo      TipoPrestamo? @relation(fields: [clavePrestamo], references: [clavePrestamo])
+
+  @@id([nroSolicitud, fecha, nroCuotas])
+  @@index([clavePrestamo], map: "idx_clave_prestamo")
+  @@index([codSocio], map: "idx_socio")
+  @@map("amortizacion")
+}
+
+model CuotaEspecial {
+  idCuotaEspecial BigInt    @id @default(autoincrement()) @map("IdCuotaEspecial")
+  nroSolicitud    Int?      @map("NroSolicitud")
+  codSocio        Int?      @map("CodSocio")
+  montoCuotaEsp   Decimal?  @default(0.00) @db.Decimal(18, 2) @map("MontoCuotaEsp")
+  fechaCuotaEsp   DateTime? @map("FechaCuotaEsp")
+  pagada          String?   @db.VarChar(1) @map("Pagada")
+
+  // Relaciones explícitas
+  solicitud       Solicitud? @relation(fields: [nroSolicitud], references: [nroSolicitud])
+  socio           Socio?     @relation(fields: [codSocio], references: [codSocio])
+
+  @@index([nroSolicitud], map: "idx_solicitud")
+  @@map("cuotasespeciales")
+}
+
+model Fianza {
+  nroFianza            Int       @id @default(0) @map("NroFianza")
+  fecFianza            DateTime? @map("FecFianza")
+  codSocioFiador       Int?      @default(0) @map("CodSocioFiador")
+  codSocioDeudor       Int?      @default(0) @map("CodSocioDeudor")
+  montoFianza          Decimal?  @default(0.00) @db.Decimal(18, 2) @map("MontoFianza")
+  nroSolicitud         Int?      @default(0) @map("NroSolicitud")
+  nombreCompletoFiador String?   @db.VarChar(50) @map("NombreCompletoFiador")
+  saldoFianza          Decimal?  @default(0.00) @db.Decimal(18, 2) @map("SaldoFianza")
+  junta                Int?      @default(0) @map("Junta")
+  pcname               String?   @db.VarChar(20) @map("Pcname")
+  usuario              String?   @db.VarChar(4) @map("Usuario")
+
+  // Relaciones explícitas
+  socioFiador          Socio?     @relation("FianzasFiador", fields: [codSocioFiador], references: [codSocio])
+  socioDeudor          Socio?     @relation("FianzasDeudor", fields: [codSocioDeudor], references: [codSocio])
+  solicitud            Solicitud? @relation(fields: [nroSolicitud], references: [nroSolicitud])
+
+  @@index([codSocioFiador], map: "idx_fiador")
+  @@index([codSocioDeudor], map: "idx_deudor")
+  @@index([nroSolicitud], map: "idx_solicitud")
+  @@map("fianzas")
+}
+
+model Cancelacion {
+  codBanco         String    @db.VarChar(3) @map("CodBanco")
+  nroDeposito      String    @db.VarChar(15) @map("NroDeposito")
+  fecDeposito      DateTime  @map("FecDeposito")
+  cuotasCanceladas Int?      @map("CuotasCanceladas")
+  codSocio         Int?      @map("CodSocio")
+  montoCancelado   Decimal?  @default(0.00) @db.Decimal(18, 2) @map("MontoCancelado")
+  intDevuelto      Decimal?  @default(0.00) @db.Decimal(18, 2) @map("IntDevuelto")
+  nroSolicitud     Int?      @map("NroSolicitud")
+  clavePrestamo    String?   @db.VarChar(5) @map("ClavePrestamo")
+
+  // Relaciones explícitas
+  socio            Socio?     @relation(fields: [codSocio], references: [codSocio])
+  solicitud        Solicitud? @relation(fields: [nroSolicitud], references: [nroSolicitud])
+
+  @@id([codBanco, nroDeposito, fecDeposito])
+  @@index([codSocio], map: "idx_socio")
+  @@map("cancelaciones")
+}
+
+model Reintegro {
+  nroReintegro       Int       @id @default(0) @map("NroReintegro")
+  codSocio           Int?      @map("CodSocio")
+  clavePrestamo      String?   @db.VarChar(5) @map("ClavePrestamo")
+  fecReintegro       DateTime? @map("FecReintegro")
+  montoReintegro     Decimal?  @default(0.00) @db.Decimal(18, 2) @map("MontoReintegro")
+  codMotivoReintegro String?   @db.VarChar(2) @map("CodMotivoReintegro")
+  cancelado          String?   @db.VarChar(1) @map("Cancelado")
+  codBanco           Int?      @default(0) @map("CodBanco")
+  nroCheque          Int?      @default(0) @map("NroCheque")
+  montoCheque        Decimal?  @default(0.00) @db.Decimal(18, 2) @map("MontoCheque")
+  asiento            String?   @db.VarChar(1) @map("Asiento")
+  fechaCheque        DateTime? @map("FechaCheque")
+  anulado            String?   @db.VarChar(1) @map("Anulado")
+
+  // Relaciones explícitas
+  socio              Socio?         @relation(fields: [codSocio], references: [codSocio])
+  detalles           DetReintegro[]
+
+  @@index([codSocio], map: "idx_socio")
+  @@map("reintegros")
+}
+
+model DetReintegro {
+  idDetReintegro BigInt   @id @default(autoincrement()) @map("IdDetReintegro")
+  nroReintegro   Int?     @default(0) @map("NroReintegro")
+  codSocio       Int?     @map("CodSocio")
+  clave          String?  @db.VarChar(5) @map("Clave")
+  desClave       String?  @db.VarChar(50) @map("DesClave")
+  montoReintegro Decimal? @default(0.00) @db.Decimal(18, 2) @map("MontoReintegro")
+
+  // Relaciones explícitas
+  reintegro      Reintegro? @relation(fields: [nroReintegro], references: [nroReintegro])
+  socio          Socio?     @relation(fields: [codSocio], references: [codSocio])
+
+  @@index([nroReintegro], map: "idx_reintegro")
+  @@map("detreintegros")
+}
+
+model IntDiferido {
+  idIntDiferido  BigInt   @id @default(autoincrement()) @map("IdIntDiferido")
+  nroSolicitud   Int?     @map("NroSolicitud")
+  calculoAno     Int?     @default(0) @map("CalculoAno")
+  nroCuotas      Int?     @map("NroCuotas")
+  monIntDiferido Decimal? @default(0.00) @db.Decimal(18, 2) @map("MonIntDiferido")
+
+  // Relaciones explícitas
+  solicitud      Solicitud? @relation(fields: [nroSolicitud], references: [nroSolicitud])
+
+  @@index([nroSolicitud], map: "idx_solicitud")
+  @@map("intdiferido")
+}
+
+// ============================================================================
+// 4. NÓMINAS, DESCUENTOS Y DIVIDENDOS (MIGRACIÓN CAPRES)
+// ============================================================================
+
+model NominaRecibida {
+  fechaNomina      DateTime  @map("FechaNomina")
+  perteneceA       String    @db.VarChar(1) @map("PerteneceA")
+  mesSemana        Int       @default(0) @map("MesSemana")
+  cancelada        String?   @db.VarChar(1) @map("Cancelada")
+  nomBanco         String?   @db.VarChar(30) @map("NomBanco")
+  numeroDeposito   String?   @db.VarChar(15) @map("NumeroDeposito")
+  numeroCheque     String?   @db.VarChar(15) @map("NumeroCheque")
+  montoCheque      Decimal?  @default(0.00) @db.Decimal(18, 2) @map("MontoCheque")
+  monto            Decimal?  @default(0.00) @db.Decimal(18, 2) @map("Monto")
+  fechaCancelacion DateTime? @map("FechaCancelacion")
+  nombreArchivo    String?   @db.VarChar(60) @map("NombreArchivo")
+  numComprobante   BigInt?   @default(0) @map("NumComprobante")
+  fechaCarga       DateTime? @map("FechaCarga")
+
+  @@id([fechaNomina, perteneceA, mesSemana])
+  @@map("nominarecibida")
+}
+
+model DescuentoE {
+  idDescuentoE    BigInt    @id @default(autoincrement()) @map("IdDescuentoE")
+  codSocio        Int?      @default(0) @map("CodSocio")
+  clavePrestamo   String?   @db.VarChar(5) @map("ClavePrestamo")
+  quincena        Int?      @map("Quincena")
+  nroCuotas       Int?      @map("NroCuotas")
+  cuotasPagadas   Int?      @map("CuotasPagadas")
+  fecDescuento    DateTime? @map("FecDescuento")
+  monto           Decimal?  @default(0.00) @db.Decimal(18, 2) @map("Monto")
+  tipoMov         String?   @db.VarChar(1) @map("TipoMov")
+  tipoTransaccion String?   @db.VarChar(1) @map("TipoTransaccion")
+  contabilizado   String?   @db.VarChar(1) @map("Contabilizado")
+
+  // Relaciones explícitas
+  socio           Socio?    @relation(fields: [codSocio], references: [codSocio])
+
+  @@index([codSocio], map: "idx_socio")
+  @@index([clavePrestamo], map: "idx_clave_prestamo")
+  @@map("descuentose")
+}
+
+model DescuentoO {
+  idDescuentoO  BigInt    @id @default(autoincrement()) @map("IdDescuentoO")
+  codSocio      Int?      @default(0) @map("CodSocio")
+  clavePrestamo String?   @db.VarChar(5) @map("ClavePrestamo")
+  semana        Int?      @map("Semana")
+  nroCuotas     Int?      @map("NroCuotas")
+  cuotasPagadas Int?      @map("CuotasPagadas")
+  fecDescuento  DateTime? @map("FecDescuento")
+  monto         Decimal?  @default(0.00) @db.Decimal(18, 2) @map("Monto")
+
+  // Relaciones explícitas
+  socio         Socio?    @relation(fields: [codSocio], references: [codSocio])
+
+  @@index([codSocio], map: "idx_socio")
+  @@map("descuentoso")
+}
+
+model VariacionNomina {
+  codSocio   Int     @default(0) @map("CodSocio")
+  porcentaje Int?    @default(0) @map("Porcentaje")
+  accion     String  @db.VarChar(1) @map("Accion")
+  mes        Int?    @default(0) @map("Mes")
+  ano        Int?    @default(0) @map("Ano")
+
+  // Relaciones explícitas
+  socio      Socio   @relation(fields: [codSocio], references: [codSocio])
+
+  @@id([codSocio, accion])
+  @@map("variacionesnomina")
+}
+
+model Dividendo {
+  anoD           Int             @id @default(0) @map("AnoD")
+  montoRepartido Decimal?        @default(0.00) @db.Decimal(18, 2) @map("MontoRepartido")
+  factor         Decimal?        @default(0.00000000) @db.Decimal(14, 8) @map("Factor")
+
+  // Relaciones explícitas
+  pagos          PagoDividendo[]
+
+  @@map("dividendos")
+}
+
+model DetDividendo {
+  ano          Int      @default(0) @map("Ano")
+  mes          Int      @default(0) @map("Mes")
+  codSocio     Int      @map("CodSocio")
+  sumaAportesS Decimal? @default(0.00) @db.Decimal(18, 2) @map("SumaAportesS")
+  sumaAportesP Decimal? @default(0.00) @db.Decimal(18, 2) @map("SumaAportesP")
+  retiros      Decimal? @default(0.00) @db.Decimal(18, 2) @map("Retiros")
+  interes      Decimal? @default(0.00) @db.Decimal(18, 2) @map("Interes")
+  saldoMes     Decimal? @default(0.00) @db.Decimal(18, 2) @map("SaldoMes")
+
+  // Relaciones explícitas
+  socio        Socio    @relation(fields: [codSocio], references: [codSocio])
+
+  @@id([ano, mes, codSocio])
+  @@map("detdividendos")
+}
+
+model PagoDividendo {
+  codSocio    Int       @map("CodSocio")
+  anoD        Int       @default(0) @map("AnoD")
+  codBanco    String?   @db.VarChar(3) @map("CodBanco")
+  nroCheque   Int?      @default(0) @map("NroCheque")
+  montoCheque Decimal?  @default(0.00) @db.Decimal(18, 2) @map("MontoCheque")
+  cheque      String?   @db.VarChar(1) @map("Cheque")
+
+  // Relaciones explícitas
+  socio       Socio     @relation(fields: [codSocio], references: [codSocio])
+  dividendo   Dividendo @relation(fields: [anoD], references: [anoD])
+
+  @@id([codSocio, anoD])
+  @@map("pagodividendos")
+}
+
+// ============================================================================
+// 5. CONTABILIDAD, TESORERÍA Y PROVEEDORES (MIGRACIÓN CAPRES)
+// ============================================================================
+
+model CatCuenta {
+  codContable    String    @db.VarChar(9) @map("CodContable")
+  codPrimerAux   String    @db.VarChar(3) @map("CodPrimerAux")
+  codContableAux String    @db.VarChar(8) @map("CodContableAux")
+  desCuenta      String?   @db.VarChar(200) @map("DesCuenta")
+  sInicial       Decimal?  @default(0.00) @db.Decimal(18, 2) @map("SInicial")
+  sdB01          Decimal?  @default(0.00) @db.Decimal(18, 2) @map("SdB01")
+  sdB02          Decimal?  @default(0.00) @db.Decimal(18, 2) @map("SdB02")
+  sdB03          Decimal?  @default(0.00) @db.Decimal(18, 2) @map("SdB03")
+  sdB04          Decimal?  @default(0.00) @db.Decimal(18, 2) @map("SdB04")
+  sdB05          Decimal?  @default(0.00) @db.Decimal(18, 2) @map("SdB05")
+  sdB06          Decimal?  @default(0.00) @db.Decimal(18, 2) @map("SdB06")
+  sdB07          Decimal?  @default(0.00) @db.Decimal(18, 2) @map("SdB07")
+  sdB08          Decimal?  @default(0.00) @db.Decimal(18, 2) @map("SdB08")
+  sdB09          Decimal?  @default(0.00) @db.Decimal(18, 2) @map("SdB09")
+  sdB10          Decimal?  @default(0.00) @db.Decimal(18, 2) @map("SdB10")
+  sdB11          Decimal?  @default(0.00) @db.Decimal(18, 2) @map("SdB11")
+  sdB12          Decimal?  @default(0.00) @db.Decimal(18, 2) @map("SdB12")
+  shB01          Decimal?  @default(0.00) @db.Decimal(18, 2) @map("Shb01")
+  shB02          Decimal?  @default(0.00) @db.Decimal(18, 2) @map("Shb02")
+  shB03          Decimal?  @default(0.00) @db.Decimal(18, 2) @map("Shb03")
+  shB04          Decimal?  @default(0.00) @db.Decimal(18, 2) @map("Shb04")
+  shB05          Decimal?  @default(0.00) @db.Decimal(18, 2) @map("Shb05")
+  shB06          Decimal?  @default(0.00) @db.Decimal(18, 2) @map("Shb06")
+  shB07          Decimal?  @default(0.00) @db.Decimal(18, 2) @map("Shb07")
+  shB08          Decimal?  @default(0.00) @db.Decimal(18, 2) @map("Shb08")
+  shB09          Decimal?  @default(0.00) @db.Decimal(18, 2) @map("Shb09")
+  shB10          Decimal?  @default(0.00) @db.Decimal(18, 2) @map("Shb10")
+  shB11          Decimal?  @default(0.00) @db.Decimal(18, 2) @map("Shb11")
+  shB12          Decimal?  @default(0.00) @db.Decimal(18, 2) @map("Shb12")
+  tipoCuenta     String?   @db.VarChar(2) @map("TipoCuenta")
+  saldoAnterior  Decimal?  @default(0.00) @db.Decimal(18, 2) @map("SaldoAnterior")
+  ctaTitulo      String?   @db.VarChar(1) @map("CtaTitulo")
+  fechaRegistro  DateTime? @map("FechaRegistro")
+  codigoCompleto String?   @db.VarChar(20) @map("CodigoCompleto")
+  pcname         String?   @db.VarChar(20) @map("Pcname")
+  usuario        String?   @db.VarChar(4) @map("Usuario")
+
+  @@id([codContable, codPrimerAux, codContableAux])
+  @@index([codigoCompleto], map: "idx_codigo_completo")
+  @@map("catcuentas")
+}
+
+model CatComprobante {
+  numComprobante   String    @default("0") @db.VarChar(30) @map("NumComprobante")
+  procesado        String?   @db.VarChar(1) @map("Procesado")
+  fechaComprobante DateTime  @map("FechaComprobante")
+  fechaRegistro    DateTime? @map("FechaRegistro")
+  ajuste           String?   @db.VarChar(1) @map("Ajuste")
+  observacion      String?   @db.Text @map("Observacion")
+  totalDebe        Decimal?  @default(0.00) @db.Decimal(18, 2) @map("TotalDebe")
+  totalHaber       Decimal?  @default(0.00) @db.Decimal(18, 2) @map("TotalHaber")
+  anoProceso       Int       @default(0) @map("AnoProceso")
+  pcname           String?   @db.VarChar(20) @map("Pcname")
+  usuario          String?   @db.VarChar(4) @map("Usuario")
+  numComproAnt     String?   @db.VarChar(15) @map("NumComproAnt")
+
+  @@id([numComprobante, fechaComprobante, anoProceso])
+  @@map("catcomprobantes")
+}
+
+model DetComprobante {
+  numComprobante  String    @db.VarChar(30) @map("NumComprobante")
+  nroLinea        Int       @default(0) @map("NroLinea")
+  codContable     String?   @db.VarChar(20) @map("CodContable")
+  numDocumento    String?   @db.VarChar(15) @map("NumDocumento")
+  tipoDocumento   String?   @db.VarChar(2) @map("TipoDocumento")
+  fechaMovimiento DateTime  @map("FechaMovimiento")
+  descripcion     String?   @db.Text @map("Descripcion")
+  monto           Decimal?  @default(0.00) @db.Decimal(18, 2) @map("Monto")
+  desCuenta       String?   @db.VarChar(200) @map("DesCuenta")
+  oper            String?   @db.VarChar(1) @map("Oper")
+  cerrado         String?   @db.VarChar(1) @map("Cerrado")
+  pcname          String?   @db.VarChar(20) @map("Pcname")
+  usuario         String?   @db.VarChar(4) @map("Usuario")
+  fechaRegistro   DateTime? @map("FechaRegistro")
+
+  @@id([numComprobante, nroLinea, fechaMovimiento])
+  @@index([codContable], map: "idx_cod_contable")
+  @@map("detcomprobante")
+}
+
+model DetBanco {
+  idMovBanco      BigInt    @id @default(autoincrement()) @map("IdMovBanco")
+  codigoBanco     String?   @db.VarChar(3) @map("CodigoBanco")
+  fechaDocumento  DateTime? @map("FechaDocumento")
+  tipoMovimiento  String?   @db.VarChar(2) @map("TipoMovimiento")
+  numeroDocumento String?   @db.VarChar(15) @map("NumeroDocumento")
+  monto           Decimal   @default(0.00) @db.Decimal(18, 2) @map("Monto")
+  descripcion     String?   @db.Text @map("Descripcion")
+  conciliado      String?   @db.VarChar(1) @map("Conciliado")
+  transito        String?   @db.VarChar(1) @map("Transito")
+  asiento         String?   @db.VarChar(1) @map("Asiento")
+  numComprobante  String?   @db.VarChar(30) @map("NumComprobante")
+  anulado         String?   @db.VarChar(1) @map("Anulado")
+  fechaAnulacion  DateTime? @map("FechaAnulacion")
+  origen          String?   @db.VarChar(3) @map("Origen")
+  codConBanco     String?   @db.VarChar(12) @map("CodConBanco")
+
+  @@index([codigoBanco, fechaDocumento], map: "idx_banco_fecha")
+  @@map("detbancos")
+}
+
+model CatConciliacion {
+  idConciliacion  BigInt    @id @default(autoincrement()) @map("IdConciliacion")
+  codigoBanco     String?   @db.VarChar(3) @map("CodigoBanco")
+  fechaDocumento  DateTime? @map("FechaDocumento")
+  tipoMovimiento  String?   @db.VarChar(2) @map("TipoMovimiento")
+  numeroDocumento String?   @db.VarChar(15) @map("NumeroDocumento")
+  monto           Decimal   @default(0.00) @db.Decimal(18, 2) @map("Monto")
+  descripcion     String?   @db.Text @map("Descripcion")
+  conciliado      String?   @db.VarChar(1) @map("Conciliado")
+  transito        String?   @db.VarChar(1) @map("Transito")
+  asiento         String?   @db.VarChar(1) @map("Asiento")
+  numComprobante  String?   @db.VarChar(30) @map("NumComprobante")
+  anulado         String?   @db.VarChar(1) @map("Anulado")
+  fechaAnulacion  DateTime? @map("FechaAnulacion")
+  origen          String?   @db.VarChar(3) @map("Origen")
+  codConBanco     String?   @db.VarChar(12) @map("CodConBanco")
+
+  @@index([codigoBanco, numeroDocumento], map: "idx_banco_doc")
+  @@map("catconciliacion")
+}
+
+model CatEmisionCheTrans {
+  nroSolicitudChequeTransferencia Int                      @id @default(0) @map("NroSolicitudChequeTransferencia")
+  nroDocumento                    String?                  @db.VarChar(15) @map("NroDocumento")
+  codigoBanco                     String?                  @db.VarChar(3) @map("CodigoBanco")
+  fechaCheque                     DateTime?                @map("FechaCheque")
+  beneficiario                    String?                  @db.VarChar(150) @map("Beneficiario")
+  cedulaRif                       String?                  @db.VarChar(50) @map("CedulaRif")
+  montoCheque                     Decimal?                 @default(0.00) @db.Decimal(18, 2) @map("MontoCheque")
+  concepto                        String?                  @db.Text @map("Concepto")
+  nroCuentaATransferir            String?                  @db.VarChar(20) @map("NroCuentaATransferir")
+  contabilizado                   String?                  @db.VarChar(1) @map("Contabilizado")
+  tipo                            String?                  @db.VarChar(2) @map("Tipo")
+  anulado                         String?                  @db.VarChar(1) @map("Anulado")
+
+  // Relaciones explícitas
+  detalles                        DetChequeTransferencia[]
+
+  @@map("catemisionchetrans")
+}
+
+model DetChequeTransferencia {
+  nroSolicitudChequeTransferencia Int                @default(0) @map("NroSolicitudChequeTransferencia")
+  nroLinea                        Int                @default(0) @map("NroLinea")
+  codContable                     String?            @db.VarChar(20) @map("CodContable")
+  desCuenta                       String?            @db.VarChar(100) @map("DesCuenta")
+  tipoOperacion                   String?            @db.VarChar(1) @map("TipoOperacion")
+  monto                           Decimal?           @default(0.00) @db.Decimal(18, 2) @map("Monto")
+  anulado                         String?            @db.VarChar(1) @map("Anulado")
+
+  // Relaciones explícitas
+  emisionCheque                   CatEmisionCheTrans @relation(fields: [nroSolicitudChequeTransferencia], references: [nroSolicitudChequeTransferencia])
+
+  @@id([nroSolicitudChequeTransferencia, nroLinea])
+  @@map("detchequetransferencia")
+}
+
+model CatColocacion {
+  idColocacion         Int              @id @default(autoincrement()) @map("IdColocacion")
+  codigoBanco          Int?             @default(0) @map("CodigoBanco")
+  refBancaria          String?          @db.VarChar(20) @map("RefBancaria")
+  fecColocacion        DateTime?        @map("FecColocacion")
+  fecVencimiento       DateTime?        @map("FecVencimiento")
+  codTipoInstrumento   String?          @db.VarChar(3) @map("CodTipoInstrumento")
+  montoColocacion      Decimal?         @default(0.00) @db.Decimal(18, 2) @map("MontoColocacion")
+  tasa                 Decimal?         @default(0.0000) @db.Decimal(10, 4) @map("Tasa")
+  estatus              String?          @db.VarChar(1) @map("Estatus")
+  refOriginal          String?          @db.VarChar(20) @map("RefOriginal")
+  factorCapitalizacion Int?             @default(0) @map("FactorCapitalizacion")
+  plazo                Int?             @default(0) @map("Plazo")
+  montoInteres         Decimal?         @default(0.00) @db.Decimal(18, 2) @map("MontoInteres")
+
+  // Relaciones explícitas
+  tipoInstrumento      TipoInstrumento? @relation(fields: [codTipoInstrumento], references: [codTipoInstrumento])
+
+  @@index([refBancaria], map: "idx_ref_bancaria")
+  @@map("catcolocaciones")
+}
+
+model DetProveedor {
+  idDetProveedor      BigInt        @id @default(autoincrement()) @map("IdDetProveedor")
+  codProveedor        String?       @db.VarChar(3) @map("CodProveedor")
+  descripcion         String?       @db.Text @map("Descripcion")
+  monto               Decimal?      @default(0.00) @db.Decimal(18, 2) @map("Monto")
+  iva                 Decimal?      @default(0.00) @db.Decimal(18, 2) @map("Iva")
+  montoTotal          Decimal?      @default(0.00) @db.Decimal(18, 2) @map("MontoTotal")
+  tipoDocumento       String?       @db.VarChar(2) @map("TipoDocumento")
+  numeroDocumento     String?       @db.VarChar(20) @map("NumeroDocumento")
+  fechaDocumento      DateTime?     @map("FechaDocumento")
+  estatus             String?       @db.VarChar(1) @map("Estatus")
+  fecPago             DateTime?     @map("FecPago")
+  codigoBanco         String?       @db.VarChar(3) @map("CodigoBanco")
+  numCheque           String?       @db.VarChar(12) @map("NumCheque")
+  saldoActualPorPagar Decimal?      @default(0.00) @db.Decimal(18, 2) @map("SaldoActualPorPagar")
+  tipoOperacion       String?       @db.VarChar(1) @map("TipoOperacion")
+  partidaContable     String?       @db.VarChar(30) @map("PartidaContable")
+  formaDePago         String?       @db.VarChar(2) @map("FormaDePago")
+
+  // Relaciones explícitas
+  proveedor           CatProveedor? @relation(fields: [codProveedor], references: [codProveedor])
+
+  @@index([codProveedor], map: "idx_proveedor")
+  @@map("detproveedores")
+}
+
+model MesCerrado {
+  ano Int @default(0) @map("Ano")
+  mes Int @default(0) @map("Mes")
+
+  @@id([ano, mes])
+  @@map("mesescerrados")
+}
+
+model AnoCerrado {
+  id         Int  @id @default(autoincrement()) @map("Id")
+  anoCerrado Int? @map("AnoCerrado")
+
+  @@map("anocerrados")
+}
+
+// ============================================================================
+// 6. SEGURIDAD Y AUDITORÍA (MIGRACIÓN CAPRES)
+// ============================================================================
+
+model Usuario {
+  codigo        Int            @id @default(autoincrement()) @map("Codigo")
+  usuario       String?        @unique(map: "uk_usuario") @db.VarChar(20) @map("Usuario")
+  nombreUsuario String?        @db.VarChar(70) @map("NombreUsuario")
+  contrasena    String?        @db.VarChar(255) @map("Contrasena")
+  administrador String?        @db.VarChar(1) @map("Administrador")
+  permisos      String?        @db.VarChar(1) @map("Permisos")
+
+  // Relaciones explícitas
+  permisologia  Permisologia[]
+
+  @@map("usuarios")
+}
+
+model Permisologia {
+  idPermiso  Int      @id @default(autoincrement()) @map("IdPermiso")
+  usuario    String?  @db.VarChar(20) @map("Usuario")
+  modulo     String?  @db.VarChar(15) @map("Modulo")
+  incluir    Boolean? @default(false) @map("Incluir")
+  modificar  Boolean? @default(false) @map("Modificar")
+  eliminar   Boolean? @default(false) @map("Eliminar")
+  consultar  Boolean? @default(false) @map("Consultar")
+  reportes   Boolean? @default(false) @map("Reportes")
+
+  // Relaciones explícitas
+  usuarioRel Usuario? @relation(fields: [usuario], references: [usuario])
+
+  @@index([usuario, modulo], map: "idx_usuario_modulo")
+  @@unique([usuario, modulo])
+  @@map("permisologia")
+}
+
+model Auditoria {
+  nro       Int       @id @default(autoincrement()) @map("Nro")
+  usuario   String?   @db.VarChar(50) @map("Usuario")
+  modulo    String?   @db.VarChar(50) @map("Modulo")
+  submodulo String?   @db.VarChar(50) @map("Submodulo")
+  programa  String?   @db.VarChar(50) @map("Programa")
+  nombrePc  String?   @db.VarChar(50) @map("NombrePc")
+  fecha     DateTime? @map("Fecha")
+
+  @@map("auditoria")
+}
+
+model AuditoriaDet {
+  idAuditoriaDet BigInt    @id @default(autoincrement()) @map("IdAuditoriaDet")
+  nroAuditoria   String?   @db.VarChar(50) @map("NroAuditoria")
+  usuario        String?   @db.VarChar(50) @map("Usuario")
+  modulo         String?   @db.VarChar(50) @map("Modulo")
+  submodulo      String?   @db.VarChar(50) @map("Submodulo")
+  programa       String?   @db.VarChar(50) @map("Programa")
+  nombrePc       String?   @db.VarChar(50) @map("NombrePc")
+  accion         String?   @db.Text @map("Accion")
+  fecha          DateTime? @map("Fecha")
+
+  @@index([nroAuditoria], map: "idx_nro_auditoria")
+  @@map("auditoriadet")
+}
+
+
+

@@ -1,0 +1,47 @@
+# Dependencias y build
+node_modules/
+.next/
+out/
+build/
+coverage/
+
+# Secretos y entorno (una instalación por cliente: el .env nunca se versiona)
+.env
+.env.*
+!.env.example
+
+# Logs y temporales
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+/log.txt
+/errores_migracion.txt
+*.tsbuildinfo
+next-env.d.ts
+
+# Sistema operativo y editores
+.DS_Store
+Thumbs.db
+.claude/
+.vscode/
+.idea/
+
+# Bases locales, respaldos y documentos pesados
+*.db
+*.sqlite
+*.sqlite3
+*.backup
+/backups/
+/docs/*.pdf
+
+# Archivos accidentales o copias (ver scripts/limpieza-fase0.ps1)
+/{
+/l.trim().startsWith('{
+* - copia.*
+lib/auth copy.ts
+/_archivo_fase0/
+
+# Cargas y exportaciones locales
+/uploads/
+/exports/

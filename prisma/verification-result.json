@@ -1,0 +1,91 @@
+{
+  "total": 1473,
+  "roots": [
+    {
+      "codigo": "1",
+      "nombre": "ACTIVO",
+      "clase": "ACTIVOS",
+      "naturaleza": "DEUDORA"
+    },
+    {
+      "codigo": "2",
+      "nombre": "PASIVO",
+      "clase": "PASIVOS",
+      "naturaleza": "ACREDORA"
+    },
+    {
+      "codigo": "3",
+      "nombre": "PATRIMONIO",
+      "clase": "PATRIMONIO",
+      "naturaleza": "ACREDORA"
+    },
+    {
+      "codigo": "4",
+      "nombre": "INGRESOS",
+      "clase": "INGRESOS",
+      "naturaleza": "ACREDORA"
+    },
+    {
+      "codigo": "5",
+      "nombre": "GASTOS",
+      "clase": "GASTOS",
+      "naturaleza": "DEUDORA"
+    },
+    {
+      "codigo": "6",
+      "nombre": "CUENTAS DE ORDEN DEUDORAS",
+      "clase": "CUENTAORDEN",
+      "naturaleza": "DEUDORA"
+    },
+    {
+      "codigo": "7",
+      "nombre": "CUENTAS DE ORDEN ACREEDORAS",
+      "clase": "CUENTAORDEN",
+      "naturaleza": "ACREDORA"
+    }
+  ],
+  "byClase": [
+    {
+      "_count": {
+        "clase": 671
+      },
+      "clase": "ACTIVOS"
+    },
+    {
+      "_count": {
+        "clase": 130
+      },
+      "clase": "PASIVOS"
+    },
+    {
+      "_count": {
+        "clase": 50
+      },
+      "clase": "PATRIMONIO"
+    },
+    {
+      "_count": {
+        "clase": 186
+      },
+      "clase": "INGRESOS"
+    },
+    {
+      "_count": {
+        "clase": 403
+      },
+      "clase": "GASTOS"
+    },
+    {
+      "_count": {
+        "clase": 1
+      },
+      "clase": "IMPUESTOS"
+    },
+    {
+      "_count": {
+        "clase": 32
+      },
+      "clase": "CUENTAORDEN"
+    }
+  ]
+}
