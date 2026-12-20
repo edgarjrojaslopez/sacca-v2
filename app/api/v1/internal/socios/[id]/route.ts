@@ -5,6 +5,7 @@ import { canWriteInternal, hasInternalAccess } from '@/lib/rbac';
 import { findSocio, serializeSocio, getHaberes, serializeEntry, auditTx } from '@/lib/socios-service';
 import { socioSchema } from '@/lib/socio-schema';
 import { memberLoanSummary } from '@/lib/prestamos-service';
+import { memberWithdrawalSummary } from '@/lib/retiros-service';
 
 export const runtime = 'nodejs';
 
@@ -28,11 +29,13 @@ export async function GET(
   if (!socio) return NextResponse.json({ error: 'Socio no encontrado' }, { status: 404 });
   const { haberes, entries } = await getHaberes(id);
   const prestamos = await memberLoanSummary(id);
+  const retiros = await memberWithdrawalSummary(id);
   return NextResponse.json({
     socio: serializeSocio(socio),
     haberes,
     movimientos: entries.map(serializeEntry),
     prestamos,
+    retiros,
   });
 }
 

@@ -43,7 +43,7 @@ export async function GET(request: Request) {
     include: {
       savingsAccount: {
         include: {
-          ledger: { select: { transactionType: true, amountVes: true, isReversal: true } },
+          ledger: { select: { transactionType: true, amountVes: true, isReversal: true, haberesBucket: true } },
         },
       },
     },

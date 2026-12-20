@@ -48,6 +48,22 @@ interface Detalle {
       maxDaysOverdue: number;
     }>;
   };
+  retiros?: {
+    availableVes: string;
+    maxPartialVes: string;
+    blockedVes: string;
+    haberesTotalVes: string;
+    withdrawals: Array<{
+      id: string;
+      type: string;
+      status: string;
+      amountVes: string;
+      debtVes: string | null;
+      paymentReference: string | null;
+      requestedAt: string;
+      paidAt: string | null;
+    }>;
+  };
 }
 
 const TYPE_LABEL: Record<string, string> = {
@@ -150,7 +166,7 @@ export function SocioDetalle({ socioId }: { socioId: string }) {
   if (!data) {
     return <p className="text-sm text-slate-500">{error || 'Cargando ficha del socio...'}</p>;
   }
-  const { socio, haberes, movimientos, prestamos } = data;
+  const { socio, haberes, movimientos, prestamos, retiros } = data;
 
   const cards: Array<[string, string]> = [
     ['Aporte del socio', haberes.memberContributionVes],
@@ -259,6 +275,60 @@ export function SocioDetalle({ socioId }: { socioId: string }) {
                     <td className="px-3 py-2 text-right">
                       <Link
                         href={`/internal/loans/${loan.id}`}
+                        className="font-semibold text-blue-900 hover:underline"
+                      >
+                        Ver
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <section className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-base font-bold text-slate-900">
+            Retiros (disponible Bs. {money(retiros?.availableVes ?? '0')} · máximo parcial Bs.{' '}
+            {money(retiros?.maxPartialVes ?? '0')})
+          </h2>
+          <Link
+            href="/internal/retiros/nuevo"
+            className="rounded-md bg-blue-900 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-800"
+          >
+            Nueva solicitud
+          </Link>
+        </div>
+        {!retiros || retiros.withdrawals.length === 0 ? (
+          <p className="mt-2 text-sm text-slate-500">Este socio no tiene retiros.</p>
+        ) : (
+          <div className="mt-3 overflow-x-auto">
+            <table className="min-w-full text-sm">
+              <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+                <tr>
+                  <th className="px-3 py-2">Tipo</th>
+                  <th className="px-3 py-2 text-right">Monto / neto</th>
+                  <th className="px-3 py-2 text-right">Deuda cruzada</th>
+                  <th className="px-3 py-2">Solicitado</th>
+                  <th className="px-3 py-2">Estado</th>
+                  <th className="px-3 py-2" />
+                </tr>
+              </thead>
+              <tbody>
+                {retiros.withdrawals.map((w) => (
+                  <tr key={w.id} className="border-t border-slate-100">
+                    <td className="px-3 py-2">{w.type === 'TOTAL' ? 'Total (liquidación)' : 'Parcial'}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{money(w.amountVes)}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">
+                      {w.debtVes ? money(w.debtVes) : '—'}
+                    </td>
+                    <td className="px-3 py-2">{w.requestedAt.slice(0, 10)}</td>
+                    <td className="px-3 py-2">{w.status}</td>
+                    <td className="px-3 py-2 text-right">
+                      <Link
+                        href={`/internal/retiros/${w.id}`}
                         className="font-semibold text-blue-900 hover:underline"
                       >
                         Ver

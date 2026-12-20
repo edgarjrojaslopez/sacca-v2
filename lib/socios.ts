@@ -25,6 +25,8 @@ export interface LedgerEntryLike {
   transactionType: string;
   amountVes: string | number | { toString(): string };
   isReversal?: boolean | null;
+  // Fase 4: cubeta que descuenta un retiro (VOLUNTARY/MEMBER/EMPLOYER/DIVIDENDS).
+  haberesBucket?: string | null;
 }
 
 const CREDIT = new Set([
@@ -59,7 +61,9 @@ export interface Haberes {
 /**
  * Saldos por tipo derivados del ledger.
  * - Cada aporte suma a su cubeta; su reverso resta de la misma cubeta.
- * - Retiros restan del total (su cubeta se define en la fase de retiros).
+ * - Retiros (Fase 4) restan de la cubeta indicada en haberesBucket
+ *   (orden voluntario -> socio -> patronal) y del total; un retiro sin
+ *   cubeta (heredado) resta solo del total.
  * - Disponible = 80% de (socio+patronal+voluntario) - bloqueado (specs.md),
  *   nunca negativo.
  */
@@ -93,6 +97,10 @@ export function computeHaberes(entries: readonly LedgerEntryLike[]): Haberes {
       case 'PARTIAL_WITHDRAWAL':
       case 'TOTAL_WITHDRAWAL':
         total = total.plus(signed);
+        if (entry.haberesBucket === 'MEMBER') member = member.plus(signed);
+        else if (entry.haberesBucket === 'EMPLOYER') employer = employer.plus(signed);
+        else if (entry.haberesBucket === 'VOLUNTARY') voluntary = voluntary.plus(signed);
+        else if (entry.haberesBucket === 'DIVIDENDS') dividends = dividends.plus(signed);
         break;
       case 'LOAN_GUARANTEE_LOCK':
         blocked = blocked.plus(dec(entry.amountVes.toString()).times(entry.isReversal ? -1 : 1));

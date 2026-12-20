@@ -72,7 +72,7 @@ async function memberContext(
   const entries = account
     ? await client.savingsLedger.findMany({
         where: { accountId: account.id },
-        select: { transactionType: true, amountVes: true, isReversal: true },
+        select: { transactionType: true, amountVes: true, isReversal: true, haberesBucket: true },
       })
     : [];
   const haberes = computeHaberes(entries);
@@ -420,7 +420,7 @@ export async function disburseLoan(
   return { ...(await getLoanDetail(id)), idempotent: false };
 }
 
-function toInstallmentLike(inst: {
+export function toInstallmentLike(inst: {
   id: string;
   installmentNumber: number;
   dueDate: Date;
@@ -440,7 +440,7 @@ function toInstallmentLike(inst: {
   };
 }
 
-async function refreshLoanOutstanding(tx: Prisma.TransactionClient, loanId: string) {
+export async function refreshLoanOutstanding(tx: Prisma.TransactionClient, loanId: string) {
   const installments = await tx.loanInstallment.findMany({ where: { loanId } });
   const outstanding = outstandingOf(installments.map(toInstallmentLike));
   const loan = await tx.loan.findUnique({ where: { id: loanId } });
@@ -461,7 +461,7 @@ async function refreshLoanOutstanding(tx: Prisma.TransactionClient, loanId: stri
   return outstanding;
 }
 
-async function updateInstallmentAfterAllocation(
+export async function updateInstallmentAfterAllocation(
   tx: Prisma.TransactionClient,
   installmentId: string,
   deltaPrincipal: Decimal,
@@ -501,7 +501,7 @@ export async function applyLoanPaymentTx(
     amountVes: string;
     referenceCode: string;
     paymentDate: Date;
-    source: 'MANUAL' | 'PAYROLL';
+    source: 'MANUAL' | 'PAYROLL' | 'WITHDRAWAL_CROSS';
     payrollBatchId?: string | null;
     actor: Actor;
   },

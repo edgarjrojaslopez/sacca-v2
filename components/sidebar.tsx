@@ -96,6 +96,7 @@ const navSections: NavSection[] = [
       { name: 'Socios', href: '/internal/socios', icon: UsersIcon },
       { name: 'Saldos y Haberes', href: '/internal/balances', icon: PiggyBankIcon },
       { name: 'Nómina de Aportes', href: '/internal/nomina', icon: PiggyBankIcon },
+      { name: 'Retiros de Haberes', href: '/internal/retiros', icon: PiggyBankIcon },
     ],
   },
   {
@@ -160,12 +161,8 @@ export function Sidebar({
         {/* Cabecera / Identidad Corporativa */}
         <div className="flex h-20 items-center justify-between border-b border-slate-800/80 px-6 bg-[#081220]">
           <Link href="/internal" className="flex items-center gap-3 group focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 rounded-lg p-1">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-blue-900 to-[#0b1b36] border border-amber-500/40 shadow-sm shadow-amber-500/10 group-hover:border-amber-400 transition-colors">
-              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" className="h-7 w-7" aria-hidden="true">
-                <circle cx="32" cy="32" r="21" fill="#e8b33d" />
-                <path d="M32 24 L41 36 V46 H23 V36 Z" fill="#0f2244" />
-              </svg>
-            </div>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/logo.png" alt="Logo SACCA" className="h-11 w-11 rounded-xl object-cover shadow-sm" />
             <div>
               <div className="flex items-center gap-1.5">
                 <span className="text-xl font-black tracking-tight text-white">SACCA</span>

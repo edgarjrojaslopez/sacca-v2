@@ -2,16 +2,12 @@ import { LoginCard } from '../components/login-card';
 
 function LogoMark() {
   return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 64 64"
-      className="h-20 w-20 md:h-24 md:w-24"
-      aria-hidden="true"
-    >
-      <rect width="64" height="64" rx="14" fill="#0f2244" />
-      <circle cx="32" cy="32" r="21" fill="#e8b33d" />
-      <path d="M32 24 L41 36 V46 H23 V36 Z" fill="#0f2244" />
-    </svg>
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src="/logo.png"
+      alt="Logo SACCA"
+      className="h-24 w-24 rounded-3xl object-cover shadow-lg md:h-28 md:w-28"
+    />
   );
 }
 

@@ -7,10 +7,8 @@ export const metadata: Metadata = {
   title: 'SACCA',
   description: 'Sistema Administrativo y Contable para Cajas de Ahorro',
   icons: {
-    icon: [
-      { url: '/favicon.ico', rel: 'icon', sizes: '48x48' },
-      { url: '/favicon.svg', type: 'image/svg+xml', rel: 'icon' },
-    ],
+    icon: [{ url: '/logo.png', type: 'image/png', rel: 'icon' }],
+    apple: [{ url: '/logo.png', type: 'image/png' }],
   },
 };
 

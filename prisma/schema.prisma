@@ -72,6 +72,11 @@ model User {
   loansApproved    Loan[] @relation("LoanApprovedBy")
   loansDisbursed   Loan[] @relation("LoanDisbursedBy")
   loanPaymentsCreated LoanPayment[] @relation("LoanPaymentCreatedBy")
+  withdrawals         Withdrawal[] @relation("WithdrawalMember")
+  withdrawalsRequested Withdrawal[] @relation("WithdrawalRequestedBy")
+  withdrawalsApproved Withdrawal[] @relation("WithdrawalApprovedBy")
+  withdrawalsPaid     Withdrawal[] @relation("WithdrawalPaidBy")
+  withdrawalsReversed Withdrawal[] @relation("WithdrawalReversedBy")
 }
 
 model ExchangeRate {
@@ -115,7 +120,12 @@ model SavingsLedger {
   reversalReason    String?  @map("reversal_reason")
   // Fase 2: lote de nómina que originó el movimiento (null = manual)
   payrollBatchId    String?  @map("payroll_batch_id")
+  // Fase 4: retiro que originó el asiento y cubeta que descuenta
+  // (VOLUNTARY/MEMBER/EMPLOYER/DIVIDENDS; orden voluntario->socio->patronal).
+  withdrawalId      String?  @map("withdrawal_id")
+  haberesBucket     String?  @map("haberes_bucket")
   account           SavingsAccount @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  withdrawal        Withdrawal? @relation(fields: [withdrawalId], references: [id], onDelete: Restrict)
   createdBy         User?    @relation("LedgerCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   reversalOf        SavingsLedger? @relation("LedgerReversal", fields: [reversalOfId], references: [id], onDelete: Restrict)
   reversedBy        SavingsLedger? @relation("LedgerReversal")
@@ -124,6 +134,7 @@ model SavingsLedger {
   @@unique([accountId, referenceCode], map: "uk_ledger_account_reference")
   @@index([accountId, transactionDate], map: "idx_ledger_account_date")
   @@index([payrollBatchId], map: "idx_ledger_payroll_batch")
+  @@index([withdrawalId], map: "idx_ledger_withdrawal")
 }
 
 // Fase 2: lote de nómina de aportes confirmado (la vista previa es efímera;
@@ -254,6 +265,8 @@ model LoanPayment {
   paymentDate   DateTime @map("payment_date")
   source        String   @default("MANUAL")
   payrollBatchId String? @map("payroll_batch_id")
+  // Fase 4: pago de cruce originado por una liquidación total (source WITHDRAWAL_CROSS).
+  withdrawalId  String? @map("withdrawal_id")
   allocations   Json?
   createdById   String?  @map("created_by_id")
   isReversal    Boolean  @default(false) @map("is_reversal")
@@ -262,13 +275,64 @@ model LoanPayment {
   createdAt     DateTime @default(now()) @map("created_at")
   loan          Loan     @relation(fields: [loanId], references: [id], onDelete: Restrict)
   payrollBatch  PayrollBatch? @relation(fields: [payrollBatchId], references: [id], onDelete: Restrict)
+  withdrawal    Withdrawal? @relation(fields: [withdrawalId], references: [id], onDelete: Restrict)
   createdBy     User?    @relation("LoanPaymentCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   reversalOf    LoanPayment? @relation("LoanPaymentReversal", fields: [reversalOfId], references: [id], onDelete: Restrict)
   reversedBy    LoanPayment? @relation("LoanPaymentReversal")
 
   @@index([loanId, paymentDate], map: "idx_loan_payment_loan_date")
   @@index([payrollBatchId], map: "idx_loan_payment_payroll_batch")
+  @@index([withdrawalId], map: "idx_loan_payment_withdrawal")
   @@map("loan_payments")
+}
+
+// Fase 4: retiro de haberes parcial o total (liquidación).
+// - Parcial: amountVes = monto solicitado (<= disponible con tope).
+// - Total: amountVes = neto pagado (haberes - deuda cruzada); haberesTotalVes
+//   y debtVes guardan la foto al crear y se actualizan al pagar con los
+//   valores revalidados. bucketAllocations/loanCrossings guardan el detalle
+//   exacto para reversar sin recalcular. Nada se borra: REVERSED enlaza los
+//   reversos en el ledger y en loan_payments.
+model Withdrawal {
+  id                String    @id @default(cuid())
+  memberId          String    @map("member_id")
+  type              String    // PARTIAL | TOTAL
+  status            String    @default("PENDING") // PENDING|APPROVED|REJECTED|CANCELLED|PAID|REVERSED
+  amountVes         Decimal   @db.Decimal(18, 4) @map("amount_ves")
+  haberesTotalVes   Decimal?  @db.Decimal(18, 4) @map("haberes_total_ves")
+  debtVes           Decimal?  @db.Decimal(18, 4) @map("debt_ves")
+  reason            String?
+  requestedById     String?   @map("requested_by_id")
+  requestedAt       DateTime  @default(now()) @map("requested_at")
+  approvedById      String?   @map("approved_by_id")
+  approvedAt        DateTime? @map("approved_at")
+  rejectedById      String?   @map("rejected_by_id")
+  rejectionReason   String?   @map("rejection_reason")
+  cancelledById     String?   @map("cancelled_by_id")
+  cancelledAt       DateTime? @map("cancelled_at")
+  paymentReference  String?   @unique @map("payment_reference")
+  paymentMethod     String?   @map("payment_method")
+  bankReference     String?   @map("bank_reference")
+  paidById          String?   @map("paid_by_id")
+  paidAt            DateTime? @map("paid_at")
+  bucketAllocations Json?     @map("bucket_allocations")
+  loanCrossings     Json?     @map("loan_crossings")
+  reversedById      String?   @map("reversed_by_id")
+  reversedAt        DateTime? @map("reversed_at")
+  reversalReason    String?   @map("reversal_reason")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @default(now()) @updatedAt @map("updated_at")
+  member            User      @relation("WithdrawalMember", fields: [memberId], references: [id], onDelete: Restrict)
+  requestedBy       User?     @relation("WithdrawalRequestedBy", fields: [requestedById], references: [id], onDelete: SetNull)
+  approvedBy        User?     @relation("WithdrawalApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
+  paidBy            User?     @relation("WithdrawalPaidBy", fields: [paidById], references: [id], onDelete: SetNull)
+  reversedBy        User?     @relation("WithdrawalReversedBy", fields: [reversedById], references: [id], onDelete: SetNull)
+  ledgerEntries     SavingsLedger[]
+  loanPayments      LoanPayment[]
+
+  @@index([memberId, status], map: "idx_withdrawal_member_status")
+  @@index([status], map: "idx_withdrawal_status")
+  @@map("withdrawals")
 }
 
 model AuditLog {
@@ -540,6 +604,9 @@ model ConfiguracionSistema {
   tasaInteresDefault    Decimal  @db.Decimal(5, 2) @default(12) @map("tasa_interes_default") // tasa anual default %
   capacidadDescuentoPorcentaje Decimal @db.Decimal(5, 2) @default(40) @map("capacidad_descuento_porcentaje") // Fase 3: % del salario
   aporteObligatorioPorcentaje Decimal @db.Decimal(5, 2) @default(10) @map("aporte_obligatorio_porcentaje") // Fase 3: % del salario
+  retiroParcialTopePorcentaje Decimal @db.Decimal(5, 2) @default(100) @map("retiro_parcial_tope_porcentaje") // Fase 4: % del disponible (100 = completo)
+  retiroFrecuenciaMeses Int @default(6) @map("retiro_frecuencia_meses") // Fase 4: meses entre retiros parciales
+  retiroAntiguedadMeses Int @default(6) @map("retiro_antiguedad_meses") // Fase 4: antigüedad mínima retiro parcial
   monedaBase            String   @default("VES")
   requiereGarantia      Boolean  @default(true)
   activo                Boolean  @default(true)

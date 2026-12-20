@@ -58,7 +58,7 @@ export async function ensureAccount(tx: Prisma.TransactionClient, memberId: stri
 export async function refreshAccountSummary(tx: Prisma.TransactionClient, accountId: string) {
   const entries = await tx.savingsLedger.findMany({
     where: { accountId },
-    select: { transactionType: true, amountVes: true, isReversal: true },
+    select: { transactionType: true, amountVes: true, isReversal: true, haberesBucket: true },
   });
   const h = computeHaberes(entries);
   await tx.savingsAccount.update({
