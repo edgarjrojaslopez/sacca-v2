@@ -25,7 +25,7 @@ ALTER TABLE `SavingsLedger`
 
 CREATE UNIQUE INDEX `SavingsLedger_reversal_of_id_key` ON `SavingsLedger`(`reversal_of_id`);
 CREATE UNIQUE INDEX `uk_ledger_account_reference` ON `SavingsLedger`(`accountId`, `referenceCode`);
-CREATE INDEX `idx_ledger_account_date` ON `SavingsLedger`(`accountId`, `transactionDate`);
+CREATE INDEX `idx_ledger_account_date` ON `SavingsLedger`(`accountId`, `transaction_date`);
 
 ALTER TABLE `SavingsAccount`
   ADD CONSTRAINT `SavingsAccount_memberId_fkey`
